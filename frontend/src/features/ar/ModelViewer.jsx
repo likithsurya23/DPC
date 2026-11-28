@@ -8,7 +8,7 @@ import { useARSupport } from "@/hooks/useARSupport";
 import {
     exportConfiguredGLBToUSDZ,
     launchIOSQuickLookAnchor,
-} from "./usdzFallback";
+} from "../../hooks/usdzFallback";
 
 export default function ModelViewer({
     modelURL,

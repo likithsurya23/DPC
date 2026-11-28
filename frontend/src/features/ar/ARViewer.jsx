@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ArrowLeft, LoaderCircle, Smartphone } from "lucide-react";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
+import WebXRPlacement from "./WebXRPlacement";
 
 import Navigation from "@/components/layout/Navigation";
 import BrandLogo from "@/components/layout/BrandLogo";
@@ -23,26 +24,50 @@ import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
 gsap.registerPlugin(useGSAP);
 
-const DynamicARShowroomCanvas = dynamic(
-    () => import("./ARShowroomCanvas"),
-    { ssr: false }
-);
+const DesktopShowroomPreview = dynamic(() => import("./ARShowroomCanvas"), {
+    ssr: false,
+});
 
-export default function ARViewer({ configurationId, fontClassName = "" }) {
+function DesktopPhoneModel({ modelURL }) {
+    const [status, setStatus] = useState("loading");
+
+    const handleLoaded = useCallback(() => setStatus("ready"), []);
+    const handleError = useCallback(() => setStatus("error"), []);
+
+    return (
+        <div className="absolute inset-0 bg-[#f3f4f6]">
+            {status !== "error" && (
+                <div className="absolute inset-0">
+                    <DesktopShowroomPreview
+                        modelURL={modelURL}
+                        onModelLoaded={handleLoaded}
+                        onModelError={handleError}
+                    />
+                </div>
+            )}
+
+            {status !== "ready" && (
+                <div
+                    role={status === "error" ? "alert" : "status"}
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-gray-600"
+                >
+                    {status === "error"
+                        ? "Unable to load the configured printer."
+                        : "Loading 3D preview…"}
+                </div>
+            )}
+        </div>
+    );
+}
+
+export default function ARViewer({
+    configurationId,
+    configuredAppUrl = "",
+    fontClassName = "",
+}) {
     const router = useRouter();
     const containerRef = useRef(null);
     const device = useARSupport();
-
-    const [previewReady, setPreviewReady] = useState(false);
-    const [previewError, setPreviewError] = useState(false);
-
-    const handlePreviewLoaded = useCallback(() => {
-        setPreviewReady(true);
-    }, []);
-
-    const handlePreviewError = useCallback(() => {
-        setPreviewError(true);
-    }, []);
 
     const {
         data: configuration,
@@ -56,7 +81,7 @@ export default function ARViewer({ configurationId, fontClassName = "" }) {
         retry: 1,
     });
 
-    const pageURL = getARPageURL(configurationId);
+    const pageURL = getARPageURL(configurationId, configuredAppUrl);
 
     const handleBackToReview = useCallback(() => {
         const targetProductId =
@@ -82,86 +107,38 @@ export default function ARViewer({ configurationId, fontClassName = "" }) {
 
     useGSAP(
         () => {
-            const reducedMotion =
-                typeof window !== "undefined" &&
-                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const root = containerRef.current;
 
-            if (reducedMotion) {
-                gsap.set(
-                    [
-                        "[data-ar-anim='header']",
-                        "[data-ar-anim='back']",
-                        "[data-ar-anim='eyebrow']",
-                        "[data-ar-anim='title']",
-                        "[data-ar-anim='subtitle']",
-                        "[data-ar-anim='qr']",
-                        "[data-ar-anim='notice']",
-                    ],
-                    { autoAlpha: 1, x: 0, y: 0 }
-                );
+            if (
+                !root ||
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ) {
                 return;
             }
 
-            const tl = gsap.timeline();
+            const elements = root.querySelectorAll("[data-ar-anim]");
 
-            tl.fromTo(
-                "[data-ar-anim='header']",
-                { autoAlpha: 0, y: -12 },
-                { autoAlpha: 1, y: 0, duration: 0.5, ease: "power3.out" },
-                0.05
-            )
-                .fromTo(
-                    "[data-ar-anim='back']",
-                    { autoAlpha: 0, x: -12 },
-                    { autoAlpha: 1, x: 0, duration: 0.4, ease: "power3.out" },
-                    0.12
-                )
-                .fromTo(
-                    "[data-ar-anim='eyebrow']",
-                    { autoAlpha: 0, y: 10 },
-                    { autoAlpha: 1, y: 0, duration: 0.4, ease: "power3.out" },
-                    0.18
-                )
-                .fromTo(
-                    "[data-ar-anim='title']",
-                    { autoAlpha: 0, y: 14 },
-                    { autoAlpha: 1, y: 0, duration: 0.45, ease: "power3.out" },
-                    0.24
-                )
-                .fromTo(
-                    "[data-ar-anim='subtitle']",
-                    { autoAlpha: 0, y: 10 },
-                    { autoAlpha: 1, y: 0, duration: 0.4, ease: "power2.out" },
-                    0.32
-                );
+            if (elements.length === 0) return;
 
-            const qr = containerRef.current?.querySelector("[data-ar-anim='qr']");
-            if (qr) {
-                tl.fromTo(
-                    qr,
-                    { autoAlpha: 0, x: 24 },
-                    { autoAlpha: 1, x: 0, duration: 0.5, ease: "power3.out" },
-                    0.22
-                );
-            }
-
-            const notice = containerRef.current?.querySelector("[data-ar-anim='notice']");
-            if (notice) {
-                tl.fromTo(
-                    notice,
-                    { autoAlpha: 0, y: 12 },
-                    { autoAlpha: 1, y: 0, duration: 0.45, ease: "power2.out" },
-                    0.38
-                );
-            }
-
-            return () => {
-                tl.kill();
-            };
+            gsap.fromTo(
+                elements,
+                { autoAlpha: 0, y: 10 },
+                {
+                    autoAlpha: 1,
+                    y: 0,
+                    duration: 0.45,
+                    stagger: 0.06,
+                    ease: "power2.out",
+                    clearProps: "opacity,visibility,transform",
+                }
+            );
         },
-        { scope: containerRef, dependencies: [isPending, isError, device.isReady] }
+        {
+            scope: containerRef,
+            dependencies: [isPending, isError, device.isReady, device.isMobile],
+            revertOnUpdate: true,
+        }
     );
-
     return (
         <main
             ref={containerRef}
@@ -171,17 +148,11 @@ export default function ARViewer({ configurationId, fontClassName = "" }) {
                 ${fontClassName}
             `}
         >
-            {/* Desktop / Tablet 3D Showroom Preview Stage */}
-            {!isPending && !isError && device.isReady && !device.isMobile && !previewError && (
-                <div className="absolute inset-0 z-0">
-                    <DynamicARShowroomCanvas
-                        modelURL={configuration?.modelURL}
-                        onModelLoaded={handlePreviewLoaded}
-                        onModelError={handlePreviewError}
-                    />
+            {device.isReady && !device.isMobile && (
+                <div aria-hidden="true" className="ar-preview-background">
+                    <div className="ar-preview-glow" />
                 </div>
             )}
-
             {/* Common Showroom Header */}
             <header
                 data-ar-anim="header"
@@ -297,6 +268,12 @@ export default function ARViewer({ configurationId, fontClassName = "" }) {
                                     productName={configuration.productName}
                                 />
                             </div>
+                            <div className="mt-3 text-center">
+                                <WebXRPlacement
+                                    key={configuration.modelURL}
+                                    modelURL={configuration.modelURL}
+                                />
+                            </div>
 
                             {!device.isSecureContext && (
                                 <p className="mt-3 rounded-xl bg-amber-50 p-3 text-center text-xs text-amber-700">
@@ -308,77 +285,36 @@ export default function ARViewer({ configurationId, fontClassName = "" }) {
 
                     {/* Desktop/Tablet View: Model loading state & fallback notice + Right QR Panel */}
                     {device.isReady && !device.isMobile && (
-                        <>
-                            {!previewReady && !previewError && (
-                                <div className="pointer-events-none absolute bottom-20 left-1/2 z-20 -translate-x-1/2 md:left-[33%]">
-                                    <div className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-xs text-gray-600 shadow-sm">
-                                        <LoaderCircle size={14} className="animate-spin text-[#d71920]" />
-                                        <span>Loading 3D Preview...</span>
-                                    </div>
+                        <section className="absolute inset-x-0 bottom-0 top-32 overflow-y-auto px-5 pb-8 md:px-12">
+                            <div className="mx-auto grid min-h-full max-w-6xl items-center gap-8 md:grid-cols-[1fr_1fr] xl:grid-cols-[0.85fr_1fr_1fr]">
+                                <div className="md:col-span-2 xl:col-span-1">
                                 </div>
-                            )}
 
-                            {previewError && (
-                                <div className="absolute inset-y-0 left-0 z-10 flex w-full items-center justify-center px-6 md:w-[calc(100%-410px)] lg:w-[calc(100%-440px)]">
-                                    <div className="h-[52dvh] w-full max-w-xl overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-lg">
-                                        <ModelViewer
+                                <aside
+                                    data-ar-anim="qr"
+                                    aria-label="Mobile AR QR code"
+                                    className="w-full max-w-sm justify-self-center rounded-[22px] border border-gray-200 bg-white p-6 shadow-lg"
+                                >
+                                    <ARQRCode url={pageURL} />
+                                </aside>
+
+                                <figure className="w-full max-w-[284px] justify-self-center">
+                                    <div className="relative aspect-[9/17] overflow-hidden rounded-[32px] border-[7px] border-[#252a32] bg-white shadow-xl">
+                                        <div className="pointer-events-none absolute left-1/2 top-2 z-10 h-3 w-20 -translate-x-1/2 rounded-full bg-[#252a32]" />
+
+                                        <DesktopPhoneModel
                                             key={configuration.modelURL}
                                             modelURL={configuration.modelURL}
-                                            iosURL={configuration.iosURL}
-                                            productName={configuration.productName}
                                         />
                                     </div>
-                                </div>
-                            )}
-
-                            {/* AR-unavailable notice for desktop preview */}
-                            {!previewError && (
-                                <div
-                                    data-ar-anim="notice"
-                                    className="
-                                        pointer-events-none absolute
-                                        bottom-6 left-6 z-20
-                                        flex w-auto justify-center
-                                        md:left-0 md:w-[calc(100%-390px)]
-                                        lg:w-[calc(100%-440px)]
-                                    "
-                                >
-                                    <div
-                                        className="
-                                            flex items-center gap-2.5
-                                            rounded-full border border-gray-100
-                                            bg-white/95 px-5 py-2.5
-                                            text-xs text-gray-600
-                                            shadow-[0_6px_18px_rgba(15,23,42,0.08)]
-                                        "
-                                    >
-                                        <Smartphone size={14} className="shrink-0 text-[#d71920]" />
-                                        <span>
-                                            AR is unavailable on this device or browser. You can still explore the 3D model.
-                                        </span>
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* Right-side Mobile QR Code Card */}
-                            <aside
-                                data-ar-anim="qr"
-                                aria-label="Mobile AR QR Code"
-                                className="
-                                    pointer-events-auto absolute
-                                    right-6 top-24 bottom-6 z-30
-                                    flex w-[340px] flex-col items-center justify-center
-                                    overflow-y-auto rounded-[22px] border border-gray-100
-                                    bg-white/95 p-6
-                                    shadow-[0_18px_50px_rgba(15,23,42,0.1)]
-                                    backdrop-blur-xl
-                                    lg:right-12 lg:w-[370px] lg:p-7
-                                "
-                            >
-                                <ARQRCode url={pageURL} />
-                            </aside>
-                        </>
+                                    <figcaption className="mt-3 text-center text-xs text-gray-500">
+                                        Configured printer preview
+                                    </figcaption>
+                                </figure>
+                            </div>
+                        </section>
                     )}
+
                 </>
             )}
         </main>
