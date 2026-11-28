@@ -3,21 +3,60 @@
 import { useEffect, useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ArrowRight, RotateCcw, Settings } from "lucide-react";
+import { ArrowRight, RotateCcw } from "lucide-react";
+
+import { APP_CONFIG } from "@/config/appConfig";
+import { useConfiguration } from "@/hooks/useConfiguration";
+import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
 import AccessoryList from "./AccessoryList";
-import { useConfigurationStore } from "@/stores/useConfigurationStore";
-import { useConfiguration } from "@/hooks/useConfiguration";
+import { BaseModelThumbnail } from "./AccessoryThumbnail";
 
 gsap.registerPlugin(useGSAP);
 
+const samplePrices = {
+    "bp-tr12": 200,
+    "bp-tr12-variant": 350,
+    "tray-de12": 500,
+    "finisher-fn15": 1200,
+    "large-capacitor-lc10": 750,
+};
+
+const currency = new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+});
+
+function AnimatedTotal({ total }) {
+    const text = total === null ? "Pricing pending" : currency.format(total);
+
+    return (
+        <div className="relative text-right">
+            <span className="sr-only" role="status" aria-atomic="true">
+                Estimated total: {text}
+            </span>
+
+            <span
+                aria-hidden="true"
+                key={text}
+                className={`inline-block text-base font-bold tabular-nums text-[#b8131a] ${total === null ? "" : "configurator-price-flip"
+                    }`}
+            >
+                {text}
+            </span>
+        </div>
+    );
+}
+
 export default function ConfiguratorPanel({ product }) {
     const panelRef = useRef(null);
+    const productId = product?.id;
 
     const openSummary = useConfigurationStore((state) => state.openSummary);
     const initializeConfiguration = useConfigurationStore(
         (state) => state.initializeConfiguration
     );
+
     const {
         productId: configuredProductId,
         availableAccessories,
@@ -25,128 +64,162 @@ export default function ConfiguratorPanel({ product }) {
         accessoryCount,
         toggleAccessory,
         resetConfiguration,
-    } = useConfiguration(product.id);
+    } = useConfiguration(productId);
 
     useEffect(() => {
-        if (product?.id && configuredProductId !== product.id) {
-            initializeConfiguration(product.id);
+        if (productId && configuredProductId !== productId) {
+            initializeConfiguration(productId);
         }
-    }, [configuredProductId, initializeConfiguration, product?.id]);
+    }, [configuredProductId, initializeConfiguration, productId]);
 
     useGSAP(
         () => {
-            const reducedMotion =
-                typeof window !== "undefined" &&
-                window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            const panel = panelRef.current;
 
-            if (reducedMotion) {
-                gsap.set([panelRef.current, "[data-config-item]"], {
-                    autoAlpha: 1,
-                    x: 0,
-                    y: 0,
-                });
+            if (
+                !panel ||
+                window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ) {
                 return;
             }
 
-            const tl = gsap.timeline();
-
-            tl.fromTo(
-                panelRef.current,
+            gsap.fromTo(
+                panel,
                 { autoAlpha: 0, x: 24 },
-                { autoAlpha: 1, x: 0, duration: 0.45, ease: "power3.out" }
-            ).fromTo(
-                "[data-config-item]",
-                { autoAlpha: 0, y: 10 },
                 {
                     autoAlpha: 1,
-                    y: 0,
-                    duration: 0.35,
-                    stagger: 0.05,
-                    ease: "power2.out",
-                },
-                0.15
+                    x: 0,
+                    duration: 0.45,
+                    ease: "power3.out",
+                    clearProps: "opacity,visibility,transform",
+                }
             );
-
-            return () => {
-                tl.kill();
-            };
         },
-        { scope: panelRef }
+        {
+            scope: panelRef,
+            dependencies: [productId],
+            revertOnUpdate: true,
+        }
     );
+
+    if (!product) return null;
+
+    const selected = availableAccessories.filter((item) =>
+        selectedAccessoryIds.includes(item.id)
+    );
+
+    const basePrice =
+        product.price ??
+        (productId === APP_CONFIG.defaultProductId ? 8900 : null);
+
+    const prices = selected.map(
+        (item) => item.price ?? samplePrices[item.id]
+    );
+
+    const total =
+        Number.isFinite(basePrice) && prices.every(Number.isFinite)
+            ? basePrice + prices.reduce((sum, price) => sum + price, 0)
+            : null;
+
+    const usesSamplePricing =
+        product.price == null || selected.some((item) => item.price == null);
 
     return (
         <aside
             ref={panelRef}
             aria-label="Product configuration"
             className="
-                pointer-events-auto absolute
-                inset-x-4 bottom-3 z-30
-                flex max-h-[45dvh] flex-col overflow-hidden
-                rounded-[22px] border border-gray-100
-                bg-white/95 shadow-[0_18px_50px_rgba(15,23,42,0.1)]
-                backdrop-blur-xl
+                pointer-events-auto absolute inset-x-4 bottom-3 z-30
+                flex max-h-[58dvh] flex-col [perspective:1000px]
                 md:inset-x-auto md:bottom-6 md:right-8 md:top-24
-                md:max-h-none md:w-[390px]
-                lg:right-12 lg:w-[430px]
+                md:max-h-none md:w-[390px] lg:right-12 lg:w-[430px]
             "
         >
-            {/* Header */}
-            <div className="px-6 pb-3 pt-6">
-                <h2 className="text-xl font-bold tracking-tight text-[#152336] md:text-[1.4rem]">
-                    Configure Printer
-                </h2>
+            <div
+                className="
+                    flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]
+                    border border-white bg-gradient-to-br from-white
+                    via-[#f8f8fa] to-[#e8e9ef]
+                    shadow-[inset_0_0_0_2px_#fff9,1px_2px_0_#e01920,3px_5px_0_#a0a2ab,0_16px_28px_#151a3050]
+                    md:[transform:rotateY(-5deg)]
+                "
+            >
+                <header className="px-4 pb-2 pt-3 md:px-5">
+                    <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                        Configure Printer
+                    </h2>
+                    <div
+                        aria-hidden="true"
+                        className="mt-1 h-0.5 w-8 rounded-full bg-[#d71920]"
+                    />
+                </header>
 
-                <p className="mt-1 text-xs text-gray-500 md:text-[13px]">
-                    Select available accessories to customize your printer.
-                </p>
-            </div>
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3 pt-1 md:px-5">
+                    <div
+                        className="
+                            flex items-center gap-2 rounded-xl px-3
+                            bg-gradient-to-br from-red-50 to-[#f9dfe2]
+                            shadow-[inset_0_1px_0_white,0_3px_4px_#0f172a22]
+                        "
+                    >
+                        <BaseModelThumbnail />
+                        <span className="text-sm font-bold text-slate-900">
+                            {product.name}
+                        </span>
+                    </div>
 
-            {/* Accessory selection list */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 py-2">
-                <AccessoryList
-                    accessories={availableAccessories}
-                    selectedIds={selectedAccessoryIds}
-                    onToggle={toggleAccessory}
-                />
-            </div>
+                    <AccessoryList
+                        accessories={availableAccessories}
+                        selectedIds={selectedAccessoryIds}
+                        onToggle={toggleAccessory}
+                    />
+                </div>
 
-            {/* Footer actions */}
-            <div className="space-y-3 px-6 pb-5 pt-3">
-                <p className="text-xs text-gray-500">
-                    {accessoryCount}{" "}
-                    {accessoryCount === 1 ? "accessory" : "accessories"} selected
-                </p>
+                <footer className="space-y-2 border-t border-white/80 px-4 pb-3 pt-2 md:px-5">
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f9dfe2] px-3 py-2 shadow-sm">
+                        <div>
+                            <p className="text-xs font-bold text-slate-900">
+                                Estimated total
+                            </p>
+                            {usesSamplePricing && total !== null && (
+                                <p className="text-[11px] text-slate-600">
+                                    Sample pricing
+                                </p>
+                            )}
+                        </div>
 
-                <button
-                    type="button"
-                    onClick={openSummary}
-                    className="
-                        flex w-full items-center justify-center gap-3
-                        rounded-full bg-[#e01920] px-6 py-3.5
-                        text-sm font-medium text-white
-                        shadow-[0_10px_24px_-6px_rgba(224,25,32,0.5)]
-                        transition-colors hover:bg-[#c81218]
-                    "
-                >
-                    <Settings size={17} strokeWidth={1.9} />
-                    <span>Review Configuration</span>
-                    <ArrowRight size={17} strokeWidth={2} />
-                </button>
+                        <AnimatedTotal total={total} />
+                    </div>
 
-                <button
-                    type="button"
-                    onClick={resetConfiguration}
-                    disabled={accessoryCount === 0}
-                    className="
-                        mx-auto flex items-center justify-center gap-2
-                        py-1 text-xs font-medium text-gray-600
-                        transition-colors hover:text-gray-900
-                        disabled:opacity-40
-                    "
-                >
-                    <RotateCcw size={13} />
-                    <span>Reset Configuration</span>
-                </button>
+                    <button
+                        type="button"
+                        onClick={openSummary}
+                        className="
+                            flex min-h-10 w-full items-center justify-center
+                            gap-2 rounded-xl bg-gradient-to-b from-[#e01920]
+                            to-[#b7131b] px-3 text-sm font-semibold text-white
+                            shadow-[inset_0_1px_0_#ffffff55,0_3px_5px_#a2142855]
+                            hover:brightness-110
+                        "
+                    >
+                        Review Configuration
+                        <ArrowRight size={16} aria-hidden="true" />
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={resetConfiguration}
+                        disabled={accessoryCount === 0}
+                        className="
+                            mx-auto flex min-h-8 items-center justify-center
+                            gap-1.5 text-xs font-semibold text-[#b8131a]
+                            disabled:opacity-40
+                        "
+                    >
+                        <RotateCcw size={13} aria-hidden="true" />
+                        Reset selections
+                    </button>
+                </footer>
             </div>
         </aside>
     );

@@ -1,28 +1,17 @@
 "use client";
 
+import { useId } from "react";
 import AccessoryItem from "./AccessoryItem";
 
-const accessoryGroups = [
-    {
-        title: "Paper Feed Options",
-        description: "Select any one",
-        ids: ["bp-tr12", "bp-tr12-variant"],
-    },
-    {
-        title: "Additional Paper Capacity",
-        ids: ["tray-de12", "large-capacitor-lc10"],
-    },
-    {
-        title: "Finishing Options",
-        ids: ["finisher-fn15"],
-    },
-];
+const paperFeedIds = ["bp-tr12", "bp-tr12-variant"];
 
 export default function AccessoryList({
     accessories = [],
     selectedIds = [],
     onToggle,
 }) {
+    const paperFeedName = useId();
+
     if (accessories.length === 0) {
         return (
             <p className="py-8 text-center text-sm text-gray-500">
@@ -31,49 +20,46 @@ export default function AccessoryList({
         );
     }
 
+    const groups = [
+        {
+            title: "Paper Feed",
+            description: "Select one",
+            radioName: paperFeedName,
+            items: paperFeedIds
+                .map((id) => accessories.find((item) => item.id === id))
+                .filter(Boolean),
+        },
+        {
+            title: "Optional Accessories",
+            items: accessories.filter((item) => !paperFeedIds.includes(item.id)),
+        },
+    ];
+
     return (
-        <div className="space-y-5">
-            {accessoryGroups.map((group) => {
-                const items = group.ids
-                    .map((id) =>
-                        accessories.find(
-                            (item) => item.id === id
-                        )
-                    )
-                    .filter(Boolean);
+        <div className="space-y-4">
+            {groups.filter((group) => group.items.length > 0).map((group) => (
+                <fieldset key={group.title} className="min-w-0 space-y-2">
+                    <legend className="text-sm font-bold text-slate-900">
+                        {group.title}
+                    </legend>
 
-                if (items.length === 0) return null;
+                    {group.description && (
+                        <p className="text-xs text-slate-500">
+                            {group.description}
+                        </p>
+                    )}
 
-                return (
-                    <section
-                        key={group.title}
-                        className="space-y-3"
-                    >
-                        <div>
-                            <h3 className="text-xs font-semibold text-gray-700">
-                                {group.title}
-                            </h3>
-
-                            {group.description && (
-                                <p className="mt-1 text-[11px] text-gray-500">
-                                    {group.description}
-                                </p>
-                            )}
-                        </div>
-
-                        {items.map((accessory) => (
-                            <AccessoryItem
-                                key={accessory.id}
-                                accessory={accessory}
-                                selected={selectedIds.includes(
-                                    accessory.id
-                                )}
-                                onToggle={onToggle}
-                            />
-                        ))}
-                    </section>
-                );
-            })}
+                    {group.items.map((accessory) => (
+                        <AccessoryItem
+                            key={accessory.id}
+                            accessory={accessory}
+                            selected={selectedIds.includes(accessory.id)}
+                            onToggle={onToggle}
+                            radioName={group.radioName}
+                        />
+                    ))}
+                </fieldset>
+            ))}
         </div>
     );
 }
