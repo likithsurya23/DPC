@@ -67,3 +67,67 @@ canvas {
     transition-duration: 0.01ms !important;
   }
 }
+
+.ar-preview-background {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(150deg, #fafafb 0%, #e9eaee 70%, #f7f7f9 100%);
+}
+
+.ar-preview-background::after {
+  content: "";
+  position: absolute;
+  inset: 12% 14% -40%;
+  border: 3px solid rgb(255 255 255 / 75%);
+  border-radius: 50% 50% 0 0;
+}
+
+.ar-preview-glow {
+  position: absolute;
+  inset: -25%;
+  background: radial-gradient(ellipse at center,
+      rgb(215 25 32 / 16%) 0%,
+      transparent 56%);
+  animation: ar-preview-drift 8s ease-in-out infinite alternate;
+}
+
+@keyframes ar-preview-drift {
+  from {
+    transform: translate(-15%, 5%) scale(0.95);
+  }
+
+  to {
+    transform: translate(15%, -5%) scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ar-preview-glow {
+    animation: none;
+  }
+}
+
+@keyframes configurator-price-flip {
+  from {
+    opacity: 0;
+    transform: perspective(450px) rotateX(-80deg);
+  }
+
+  to {
+    opacity: 1;
+    transform: perspective(450px) rotateX(0);
+  }
+}
+
+.configurator-price-flip {
+  transform-origin: center bottom;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .configurator-price-flip {
+    animation: configurator-price-flip 320ms ease-out both;
+  }
+}

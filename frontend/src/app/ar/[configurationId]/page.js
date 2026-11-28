@@ -15,10 +15,12 @@ export const metadata = {
 
 async function ARViewerWithParams({ params }) {
   const { configurationId } = await params;
+  const configuredAppUrl = process.env["NEXT_PUBLIC_APP_URL"] || "";
 
   return (
     <ARViewer
       configurationId={configurationId}
+      configuredAppUrl={configuredAppUrl}
       fontClassName={montserrat.className}
     />
   );
