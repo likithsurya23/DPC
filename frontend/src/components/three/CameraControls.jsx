@@ -519,8 +519,8 @@ export default function CameraControls() {
                     ? 5.4
                     : settings.maxDistance
             }
-            minPolarAngle={settings.minPolarAngle}
-            maxPolarAngle={settings.maxPolarAngle}
+            minPolarAngle={Math.PI / 4}
+            maxPolarAngle={Math.PI / 2}
             autoRotate={mode === "product" && autoRotate && !isTransitioning}
             autoRotateSpeed={settings.autoRotateSpeed}
         />
