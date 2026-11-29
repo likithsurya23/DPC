@@ -1,5 +1,6 @@
 import "./globals.css";
 
+import ShowroomEntry from "@/components/layout/ShowroomEntry";
 import AppProviders from "@/providers/AppProviders";
 import { APP_CONFIG } from "@/config/appConfig";
 
@@ -17,7 +18,7 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body>
         <AppProviders>
-          {children}
+          <ShowroomEntry>{children}</ShowroomEntry>
         </AppProviders>
       </body>
     </html>

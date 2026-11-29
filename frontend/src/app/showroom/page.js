@@ -9,7 +9,7 @@ const montserrat = Montserrat({
 });
 
 export const metadata = {
-  title: "Virtual Showroom",
+  title: "Virtual Product Catalogue",
 };
 
 export default function ShowroomPage() {
