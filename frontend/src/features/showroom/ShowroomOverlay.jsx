@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -26,13 +26,17 @@ import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
 import { useProducts } from "@/hooks/useProducts";
 import { prepareAR } from "@/services/arService";
+import { getSavedConfiguration } from "@/services/configurationService";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import { useProductStore } from "@/stores/useProductStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
+import {
+    calculateConfigurationEstimate,
+    formatPrice,
+} from "@/utils/pricingUtils";
 
 gsap.registerPlugin(useGSAP);
 
-const BASE_PRICE = "$8,900";
 const PRODUCT_DESCRIPTION =
     "Advanced multifunction printer with 51 color ppm and modular expandability.";
 
@@ -52,7 +56,7 @@ const redButtonClass = getButtonClassName({
     className: "h-full w-full px-3 py-2.5 text-sm",
 });
 
-function CatalogueEntry({ canOpen, onOpen }) {
+function CatalogueEntry({ canOpen, onOpen, basePriceText }) {
     return (
         <section
             aria-labelledby="catalogue-title"
@@ -90,7 +94,7 @@ function CatalogueEntry({ canOpen, onOpen }) {
                             Starting price
                         </dt>
                         <dd className="mt-1 text-3xl font-extrabold tabular-nums text-[#d71920]">
-                            {BASE_PRICE}
+                            {basePriceText}
                         </dd>
                     </dl>
 
@@ -112,7 +116,7 @@ function CatalogueEntry({ canOpen, onOpen }) {
     );
 }
 
-function ProductOverview({ onConfigure, onBack }) {
+function ProductOverview({ onConfigure, onBack, basePriceText }) {
     const rows = [
         ["Selected Base Model", "BP-TU11 — Exit Tray Cabinet"],
         ["Selected Finisher", "None"],
@@ -139,7 +143,7 @@ function ProductOverview({ onConfigure, onBack }) {
                 <p className="mt-4 text-sm text-slate-600">
                     Base price{" "}
                     <strong className="text-xl text-[#d71920]">
-                        {BASE_PRICE}
+                        {basePriceText}
                     </strong>
                 </p>
 
@@ -202,11 +206,66 @@ function ProductControlButton({
     );
 }
 
+function SavedConfigurationHydrator({ onLoadError }) {
+    const searchParams = useSearchParams();
+    const configurationId = searchParams.get("configuration");
+    const hydratedIdRef = useRef(null);
+
+    useEffect(() => {
+        if (!configurationId || hydratedIdRef.current === configurationId) {
+            return;
+        }
+
+        const controller = new AbortController();
+
+        getSavedConfiguration(configurationId, { signal: controller.signal })
+            .then((saved) => {
+                if (controller.signal.aborted) return;
+
+                hydratedIdRef.current = configurationId;
+                onLoadError("");
+
+                useProductStore.getState().closeCatalogue();
+                useConfigurationStore.setState({
+                    productId: saved.productId,
+                    selectedAccessories: Array.isArray(saved.accessoryIds)
+                        ? saved.accessoryIds
+                        : [],
+                    isConfiguratorOpen: false,
+                    isSummaryOpen: true,
+                });
+                useShowroomStore.setState({
+                    mode: "product",
+                    selectedProduct: saved.productId,
+                    isTransitioning: false,
+                    autoRotate: false,
+                    cameraCommand: null,
+                    showHotspots: false,
+                    selectedHotspot: null,
+                });
+            })
+            .catch((error) => {
+                if (error?.name === "AbortError" || controller.signal.aborted) {
+                    return;
+                }
+                console.error("Failed to load saved configuration:", error);
+                onLoadError(
+                    error?.message || "Saved configuration could not be loaded."
+                );
+            });
+
+        return () => controller.abort();
+    }, [configurationId, onLoadError]);
+
+    return null;
+}
+
 export default function ShowroomOverlay() {
     const router = useRouter();
     const overlayRef = useRef(null);
     const [isOverviewOpen, setIsOverviewOpen] = useState(false);
     const [isPreparingAR, setIsPreparingAR] = useState(false);
+    const [savedConfigError, setSavedConfigError] = useState("");
 
     const { products } = useProducts();
     const isCatalogueOpen = useProductStore((state) => state.isCatalogueOpen);
@@ -244,6 +303,15 @@ export default function ShowroomOverlay() {
 
     const product =
         products.find((item) => item.id === selectedProduct) || products[0];
+
+    const baseEstimate = calculateConfigurationEstimate(product, []);
+    const basePriceText = formatPrice(
+        baseEstimate.basePrice,
+        baseEstimate.currency,
+        Number.isInteger(baseEstimate.basePrice)
+            ? { maximumFractionDigits: 0 }
+            : {}
+    );
 
     const currentAccessoryIds =
         product && configuredProductId === product.id ? selectedAccessories : [];
@@ -350,6 +418,25 @@ export default function ShowroomOverlay() {
             ref={overlayRef}
             className="pointer-events-none absolute inset-0 z-10"
         >
+            <Suspense fallback={null}>
+                <SavedConfigurationHydrator onLoadError={setSavedConfigError} />
+            </Suspense>
+
+            {savedConfigError && (
+                <div
+                    role="alert"
+                    className="pointer-events-auto absolute left-1/2 top-24 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-2 text-xs font-medium text-red-700 shadow-sm"
+                >
+                    <span>{savedConfigError}</span>
+                    <button
+                        type="button"
+                        onClick={() => setSavedConfigError("")}
+                        className="font-bold underline"
+                    >
+                        Dismiss
+                    </button>
+                </div>
+            )}
             <header
                 className="
                     pointer-events-none absolute inset-x-0 top-0 z-30
@@ -378,11 +465,13 @@ export default function ShowroomOverlay() {
                     <ProductOverview
                         onConfigure={handleConfigurePrinter}
                         onBack={() => setIsOverviewOpen(false)}
+                        basePriceText={basePriceText}
                     />
                 ) : (
                     <CatalogueEntry
                         canOpen={Boolean(product)}
                         onOpen={() => setIsOverviewOpen(true)}
+                        basePriceText={basePriceText}
                     />
                 )
             )}

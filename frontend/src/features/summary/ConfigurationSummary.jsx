@@ -15,28 +15,18 @@ import {
 } from "lucide-react";
 
 import { getButtonClassName } from "@/components/ui/Button";
-import { APP_CONFIG } from "@/config/appConfig";
 import { ACCESSORIES } from "@/config/showroomConfig";
 import { saveConfiguration } from "@/services/configurationService";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
+import {
+    calculateConfigurationEstimate,
+    formatPrice,
+} from "@/utils/pricingUtils";
 import AccessoryThumbnail, {
     BaseModelThumbnail,
 } from "@/features/configurator/AccessoryThumbnail";
 
 gsap.registerPlugin(useGSAP);
-
-const usd = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-});
-
-const sampleAccessoryPrices = {
-    "bp-tr12": 200,
-    "bp-tr12-variant": 350,
-    "finisher-fn15": 1200,
-    "large-capacitor-lc10": 750,
-    "tray-de12": 500,
-};
 
 const raisedRow =
     "flex min-h-12 items-center gap-3 rounded-xl border border-white px-3 py-1.5 " +
@@ -50,10 +40,6 @@ const button = getButtonClassName({
 const secondaryButton = button;
 
 const primaryButton = button;
-
-function formatPrice(price) {
-    return Number.isFinite(price) ? usd.format(price) : "Pricing pending";
-}
 
 export default function ConfigurationSummary({
     product,
@@ -129,39 +115,22 @@ export default function ConfigurationSummary({
     const accessoryIds =
         configuredProductId === product.id ? selectedAccessories : [];
 
-    const catalogueAccessories = new Map(
-        (product.accessories ?? []).map((accessory) => [accessory.id, accessory])
+    const sourceAccessories =
+        product.accessories?.length > 0 ? product.accessories : ACCESSORIES;
+
+    const configuredAccessories = sourceAccessories.filter((accessory) =>
+        accessoryIds.includes(accessory.id)
     );
 
-    const configuredAccessories = ACCESSORIES
-        .filter((accessory) => accessoryIds.includes(accessory.id))
-        .map((accessory) => ({
-            ...accessory,
-            ...catalogueAccessories.get(accessory.id),
-        }));
+    const {
+        basePrice,
+        accessorySubtotal,
+        total,
+        currency,
+        usesSamplePricing,
+    } = calculateConfigurationEstimate(product, configuredAccessories);
 
-    const basePrice =
-        product.price ??
-        (product.id === APP_CONFIG.defaultProductId ? 8900 : null);
-
-    const accessoryPrices = accessoryIds.map((id) => {
-        const accessory = configuredAccessories.find((item) => item.id === id);
-        return accessory?.price ?? sampleAccessoryPrices[id];
-    });
-
-    const accessorySubtotal = accessoryPrices.every(Number.isFinite)
-        ? accessoryPrices.reduce((sum, price) => sum + price, 0)
-        : null;
-
-    const total =
-        Number.isFinite(basePrice) && accessorySubtotal !== null
-            ? basePrice + accessorySubtotal
-            : null;
-
-    const totalText = formatPrice(total);
-    const usesSamplePricing =
-        product.price == null ||
-        configuredAccessories.some((accessory) => accessory.price == null);
+    const totalText = formatPrice(total, currency);
 
     const signature = JSON.stringify([product.id, accessoryIds]);
     const sharedURL =
@@ -293,7 +262,7 @@ export default function ConfigurationSummary({
                             <div className="flex justify-between gap-3">
                                 <dt className="font-semibold text-slate-900">Base price</dt>
                                 <dd className="font-semibold tabular-nums text-[#b8131a]">
-                                    {formatPrice(basePrice)}
+                                    {formatPrice(basePrice, currency)}
                                 </dd>
                             </div>
                             <div className="flex justify-between gap-3">
@@ -301,7 +270,7 @@ export default function ConfigurationSummary({
                                     Accessories subtotal
                                 </dt>
                                 <dd className="font-semibold tabular-nums text-[#b8131a]">
-                                    {formatPrice(accessorySubtotal)}
+                                    {formatPrice(accessorySubtotal, currency)}
                                 </dd>
                             </div>
                         </dl>

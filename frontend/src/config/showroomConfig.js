@@ -13,6 +13,9 @@ export const SHOWROOM_CONFIG = {
         ),
 
         supportsHotspots: true,
+        price: 8900,
+        currency: "USD",
+        samplePricing: true,
         scale: 1,
         rotation: [0, 0, 0],
         position: [0, 0, 0],
@@ -116,6 +119,9 @@ export const ACCESSORIES = [
             "/assets/models/accessories/BP-TR12.glb"
         ),
         exclusiveGroup: "bp-tr12-group",
+        price: 200,
+        currency: "USD",
+        samplePricing: true,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: 1,
@@ -129,6 +135,9 @@ export const ACCESSORIES = [
             "/assets/models/accessories/BP-TR12 1.glb"
         ),
         exclusiveGroup: "bp-tr12-group",
+        price: 350,
+        currency: "USD",
+        samplePricing: true,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: 1,
@@ -141,6 +150,9 @@ export const ACCESSORIES = [
         modelURL: getAssetURL(
             "/assets/models/accessories/Finisher-FN15.glb"
         ),
+        price: 1200,
+        currency: "USD",
+        samplePricing: true,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: 1,
@@ -153,6 +165,9 @@ export const ACCESSORIES = [
         modelURL: getAssetURL(
             "/assets/models/accessories/Large-Capacitor-LC10.glb"
         ),
+        price: 750,
+        currency: "USD",
+        samplePricing: true,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: 1,
@@ -165,6 +180,9 @@ export const ACCESSORIES = [
         modelURL: getAssetURL(
             "/assets/models/accessories/TRAY-DE12.glb"
         ),
+        price: 500,
+        currency: "USD",
+        samplePricing: true,
         position: [0, 0, 0],
         rotation: [0, 0, 0],
         scale: 1,

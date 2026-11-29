@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 
 import { ACCESSORIES } from "@/config/showroomConfig";
 import { useProducts } from "@/hooks/useProducts";
@@ -8,15 +8,32 @@ import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
 export function useConfiguration(productId) {
     const configuration = useConfigurationStore();
+    const storeToggleAccessory = useConfigurationStore(
+        (state) => state.toggleAccessory
+    );
     const { products } = useProducts();
 
+    const activeProduct = useMemo(
+        () => products.find((item) => item.id === productId),
+        [productId, products]
+    );
+
     const availableAccessories = useMemo(() => {
-        const activeProduct = products.find((item) => item.id === productId);
         if (activeProduct?.accessories?.length > 0) {
             return activeProduct.accessories;
         }
         return productId ? ACCESSORIES : [];
-    }, [productId, products]);
+    }, [activeProduct, productId]);
+
+    const toggleAccessory = useCallback(
+        (accessoryId) =>
+            storeToggleAccessory(
+                accessoryId,
+                availableAccessories,
+                activeProduct?.maxAccessories
+            ),
+        [activeProduct?.maxAccessories, availableAccessories, storeToggleAccessory]
+    );
 
     const selectedAccessoryIds =
         configuration.productId === productId
@@ -29,6 +46,7 @@ export function useConfiguration(productId) {
 
     return {
         ...configuration,
+        toggleAccessory,
         availableAccessories,
         selectedAccessoryIds,
         selectedAccessoryModels,

@@ -5,7 +5,10 @@ import {
     resolveAppUrl,
     resolveAssetBaseUrl,
 } from "./appConfig";
-import { buildARPageURL } from "@/utils/arUrl";
+import {
+    buildARPageURL,
+    buildConfigurationPageURL,
+} from "@/utils/arUrl";
 
 export const API_CONFIG = {
     get baseURL() {
@@ -38,6 +41,10 @@ export function getAssetURL(path) {
 
 export function getARPageURL(configurationId, preferredAppUrl = "") {
     return buildARPageURL(configurationId, preferredAppUrl);
+}
+
+export function getConfigurationPageURL(configurationId, preferredAppUrl = "") {
+    return buildConfigurationPageURL(configurationId, preferredAppUrl);
 }
 
 export function isLoopbackURL(url) {

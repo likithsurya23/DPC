@@ -3,14 +3,50 @@
 import { useId } from "react";
 import AccessoryItem from "./AccessoryItem";
 
-const paperFeedIds = ["bp-tr12", "bp-tr12-variant"];
+const GROUP_TITLES = {
+    "bp-tr12-group": "Paper Feed",
+};
+
+const DISPLAY_ORDER = {
+    "bp-tr12-group": ["bp-tr12", "bp-tr12-variant"],
+    optional: ["tray-de12", "finisher-fn15", "large-capacitor-lc10"],
+};
+
+function sortGroupAccessories(items, preferredOrder = []) {
+    if (preferredOrder.length === 0) {
+        return [...items];
+    }
+
+    const rankById = new Map(
+        preferredOrder.map((id, index) => [id, index])
+    );
+
+    return [...items].sort((a, b) => {
+        const rankA = rankById.get(a.id) ?? preferredOrder.length;
+        const rankB = rankById.get(b.id) ?? preferredOrder.length;
+        return rankA - rankB;
+    });
+}
+
+function formatGroupTitle(groupKey) {
+    if (GROUP_TITLES[groupKey]) {
+        return GROUP_TITLES[groupKey];
+    }
+
+    return groupKey
+        .replace(/-group$/i, "")
+        .split("-")
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(" ");
+}
 
 export default function AccessoryList({
     accessories = [],
     selectedIds = [],
     onToggle,
 }) {
-    const paperFeedName = useId();
+    const baseRadioId = useId();
 
     if (accessories.length === 0) {
         return (
@@ -20,18 +56,30 @@ export default function AccessoryList({
         );
     }
 
+    const exclusiveGroupsMap = new Map();
+    const optionalItems = [];
+
+    for (const accessory of accessories) {
+        if (accessory.exclusiveGroup) {
+            if (!exclusiveGroupsMap.has(accessory.exclusiveGroup)) {
+                exclusiveGroupsMap.set(accessory.exclusiveGroup, []);
+            }
+            exclusiveGroupsMap.get(accessory.exclusiveGroup).push(accessory);
+        } else {
+            optionalItems.push(accessory);
+        }
+    }
+
     const groups = [
-        {
-            title: "Paper Feed",
+        ...Array.from(exclusiveGroupsMap.entries()).map(([groupKey, items]) => ({
+            title: formatGroupTitle(groupKey),
             description: "Select one",
-            radioName: paperFeedName,
-            items: paperFeedIds
-                .map((id) => accessories.find((item) => item.id === id))
-                .filter(Boolean),
-        },
+            radioName: `${baseRadioId}-${groupKey}`,
+            items: sortGroupAccessories(items, DISPLAY_ORDER[groupKey]),
+        })),
         {
             title: "Optional Accessories",
-            items: accessories.filter((item) => !paperFeedIds.includes(item.id)),
+            items: sortGroupAccessories(optionalItems, DISPLAY_ORDER.optional),
         },
     ];
 

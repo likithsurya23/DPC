@@ -66,4 +66,18 @@ export function buildARPageURL(configurationId, preferredAppUrl = "") {
     return base ? `${base}${arPath}` : arPath;
 }
 
+/**
+ * Builds a reloadable Showroom link pointing to a saved configuration ID.
+ */
+export function buildConfigurationPageURL(configurationId, preferredAppUrl = "") {
+    if (!configurationId) {
+        return "";
+    }
+
+    const configPath = `${APP_CONFIG.routes.showroom}?configuration=${encodeURIComponent(configurationId)}`;
+    const base = resolveARAppBaseURL(preferredAppUrl);
+
+    return base ? `${base}${configPath}` : configPath;
+}
+
 export { isLoopbackUrl };

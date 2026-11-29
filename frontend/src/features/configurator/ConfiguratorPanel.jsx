@@ -6,30 +6,20 @@ import gsap from "gsap";
 import { ArrowRight, RotateCcw } from "lucide-react";
 
 import Button from "@/components/ui/Button";
-import { APP_CONFIG } from "@/config/appConfig";
 import { useConfiguration } from "@/hooks/useConfiguration";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
+import {
+    calculateConfigurationEstimate,
+    formatPrice,
+} from "@/utils/pricingUtils";
 
 import AccessoryList from "./AccessoryList";
 import { BaseModelThumbnail } from "./AccessoryThumbnail";
 
 gsap.registerPlugin(useGSAP);
 
-const samplePrices = {
-    "bp-tr12": 200,
-    "bp-tr12-variant": 350,
-    "tray-de12": 500,
-    "finisher-fn15": 1200,
-    "large-capacitor-lc10": 750,
-};
-
-const currency = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-});
-
-function AnimatedTotal({ total }) {
-    const text = total === null ? "Pricing pending" : currency.format(total);
+function AnimatedTotal({ total, currency }) {
+    const text = formatPrice(total, currency);
 
     return (
         <div className="relative text-right">
@@ -109,21 +99,8 @@ export default function ConfiguratorPanel({ product }) {
         selectedAccessoryIds.includes(item.id)
     );
 
-    const basePrice =
-        product.price ??
-        (productId === APP_CONFIG.defaultProductId ? 8900 : null);
-
-    const prices = selected.map(
-        (item) => item.price ?? samplePrices[item.id]
-    );
-
-    const total =
-        Number.isFinite(basePrice) && prices.every(Number.isFinite)
-            ? basePrice + prices.reduce((sum, price) => sum + price, 0)
-            : null;
-
-    const usesSamplePricing =
-        product.price == null || selected.some((item) => item.price == null);
+    const { total, currency, usesSamplePricing } =
+        calculateConfigurationEstimate(product, selected);
 
     return (
         <aside
@@ -193,7 +170,7 @@ export default function ConfiguratorPanel({ product }) {
                             )}
                         </div>
 
-                        <AnimatedTotal total={total} />
+                        <AnimatedTotal total={total} currency={currency} />
                     </div>
 
                     <Button

@@ -54,10 +54,20 @@ export const useConfigurationStore = create((set) => ({
             isConfiguratorOpen: true,
         }),
 
-    // Select or deselect accessories
-    toggleAccessory: (accessoryId) =>
+    // Select or deselect accessories using backend-provided compatibility rules
+    toggleAccessory: (
+        accessoryId,
+        availableAccessories = ACCESSORIES,
+        maxAccessories
+    ) =>
         set((state) => {
-            const accessory = ACCESSORIES.find(
+            const catalog =
+                Array.isArray(availableAccessories) &&
+                availableAccessories.length > 0
+                    ? availableAccessories
+                    : ACCESSORIES;
+
+            const accessory = catalog.find(
                 (item) => item.id === accessoryId
             );
 
@@ -84,7 +94,7 @@ export const useConfigurationStore = create((set) => ({
             if (accessory.exclusiveGroup) {
                 selectedAccessories =
                     selectedAccessories.filter((id) => {
-                        const item = ACCESSORIES.find(
+                        const item = catalog.find(
                             (part) => part.id === id
                         );
 
@@ -93,6 +103,14 @@ export const useConfigurationStore = create((set) => ({
                             accessory.exclusiveGroup
                         );
                     });
+            }
+
+            if (
+                typeof maxAccessories === "number" &&
+                maxAccessories > 0 &&
+                selectedAccessories.length >= maxAccessories
+            ) {
+                return state;
             }
 
             return {
