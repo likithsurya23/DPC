@@ -66,7 +66,7 @@ function Printer({ modelURL, onMeasure, onLoaded }) {
     );
 }
 
-function PreviewCamera({ modelSize }) {
+function PreviewCamera({ modelSize, phonePreview }) {
     const controlsRef = useRef(null);
     const { camera, size } = useThree();
     const { width, height } = size;
@@ -95,29 +95,41 @@ function PreviewCamera({ modelSize }) {
         camera.lookAt(framing.target);
 
         const controls = controlsRef.current;
-        controls.target.copy(framing.target);
-        controls.update();
+        if (controls) {
+            controls.target.copy(framing.target);
+            controls.update();
+        }
     }, [camera, framing]);
 
     return (
         <OrbitControls
             ref={controlsRef}
             makeDefault
+            target={framing?.target}
             enabled={Boolean(framing)}
             enablePan={false}
+            enableZoom={!phonePreview}
             enableDamping
             minDistance={SHOWROOM_CONFIG.camera.minDistance}
             maxDistance={Math.max(
                 SHOWROOM_CONFIG.camera.maxDistance,
                 (framing?.distance ?? 0) * 1.5
             )}
-            minPolarAngle={SHOWROOM_CONFIG.camera.minPolarAngle}
-            maxPolarAngle={SHOWROOM_CONFIG.camera.maxPolarAngle}
+            minPolarAngle={phonePreview ? Math.PI / 4 : SHOWROOM_CONFIG.camera.minPolarAngle}
+            maxPolarAngle={phonePreview ? Math.PI / 2 : SHOWROOM_CONFIG.camera.maxPolarAngle}
         />
     );
 }
 
-export default function ARShowroomCanvas({ modelURL, onModelLoaded, onModelError }) {
+function PreviewUnavailable({ onError }) {
+    useEffect(() => {
+        onError?.();
+    }, [onError]);
+
+    return null;
+}
+
+export default function ARShowroomCanvas({ modelURL, onModelLoaded, onModelError, phonePreview = false }) {
     const [modelSize, setModelSize] = useState(null);
     const { camera } = SHOWROOM_CONFIG;
 
@@ -138,15 +150,18 @@ export default function ARShowroomCanvas({ modelURL, onModelLoaded, onModelError
                     toneMapping: THREE.ACESFilmicToneMapping,
                     toneMappingExposure: 1,
                 }}
-                fallback={<p>Your browser could not display the 3D preview.</p>}
+                fallback={<PreviewUnavailable onError={onModelError} />}
             >
                 <Lighting />
                 <ProductStudioLighting position={[0, 0, 0]} />
                 <IsolatedLightingRenderer />
-                <PreviewCamera modelSize={modelSize} />
+                <PreviewCamera modelSize={modelSize} phonePreview={phonePreview} />
 
                 <Suspense fallback={null}>
-                    <ShowroomEnvironment isExpandedPlatform={(modelSize?.x ?? 0) > 0.85} />
+                    <ShowroomEnvironment
+                        isExpandedPlatform={(modelSize?.x ?? 0) > 0.85}
+                        studioPreview={phonePreview}
+                    />
                 </Suspense>
 
                 {modelURL && (
@@ -158,6 +173,26 @@ export default function ARShowroomCanvas({ modelURL, onModelLoaded, onModelError
                         />
                     </Suspense>
                 )}
+            </Canvas>
+        </PreviewErrorBoundary>
+    );
+}
+
+export function ARShowroomBackground() {
+    const { fov, near, far, presets } = SHOWROOM_CONFIG.camera;
+    const { position, target } = presets.showroom;
+
+    return (
+        <PreviewErrorBoundary>
+            <Canvas
+                frameloop="demand"
+                dpr={1}
+                camera={{ position, fov, near, far }}
+                onCreated={({ camera }) => camera.lookAt(...target)}
+                fallback={null}
+            >
+                <Lighting />
+                <ShowroomEnvironment showPlatform={false} showBackdrop={false} />
             </Canvas>
         </PreviewErrorBoundary>
     );

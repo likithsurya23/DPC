@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, Smartphone } from "lucide-react";
 
+import Button from "@/components/ui/Button";
 import { SHOWROOM_CONFIG } from "@/config/showroomConfig";
 import { useARSupport } from "@/hooks/useARSupport";
 import {
@@ -303,31 +304,15 @@ export default function ModelViewer({
 
             {isLoaded && isARSupported && (
                 <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2">
-                    <button
-                        type="button"
+                    <Button
+                        icon={isLaunchingAR ? LoaderCircle : Smartphone}
+                        iconClassName={isLaunchingAR ? "animate-spin" : ""}
                         onClick={handleLaunchAR}
                         disabled={isLaunchingAR}
-                        className="
-                            inline-flex items-center gap-2 whitespace-nowrap
-                            rounded-full bg-[#e01920] px-7 py-3.5
-                            text-sm font-semibold text-white
-                            shadow-[0_12px_28px_-6px_rgba(224,25,32,0.5)]
-                            transition-colors hover:bg-[#c81218]
-                            disabled:cursor-not-allowed disabled:opacity-60
-                        "
+                        className="px-6 py-3"
                     >
-                        {isLaunchingAR ? (
-                            <>
-                                <LoaderCircle size={16} className="animate-spin" />
-                                <span>Preparing AR...</span>
-                            </>
-                        ) : (
-                            <>
-                                <Smartphone size={16} />
-                                <span>Launch AR Experience</span>
-                            </>
-                        )}
-                    </button>
+                        {isLaunchingAR ? "Preparing AR..." : "Launch AR Experience"}
+                    </Button>
                 </div>
             )}
 

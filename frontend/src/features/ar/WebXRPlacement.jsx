@@ -4,34 +4,47 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
-const buttonClass =
-    "rounded-full bg-[#d71920] px-5 py-3 text-sm font-semibold text-white " +
-    "disabled:opacity-50";
+import { getButtonClassName } from "@/components/ui/Button";
+
+const buttonClass = getButtonClassName({ size: "compact" });
+
+function disposeScene(scene) {
+    const resources = new Set();
+    scene.traverse((object) => {
+        if (object.geometry) resources.add(object.geometry);
+        for (const material of [object.material].flat()) {
+            if (!material) continue;
+            resources.add(material);
+            for (const value of Object.values(material)) {
+                if (value?.isTexture) resources.add(value);
+            }
+        }
+    });
+    resources.forEach((resource) => resource.dispose());
+}
 
 export default function WebXRPlacement({ modelURL }) {
     const overlayRef = useRef(null);
     const sessionRef = useRef(null);
-    const printerRef = useRef(null);
-    const guideRef = useRef(null);
+    const placementRef = useRef(null);
     const startingRef = useRef(false);
     const mountedRef = useRef(false);
-
     const [supported, setSupported] = useState(false);
     const [phase, setPhase] = useState("idle");
     const [error, setError] = useState("");
 
     useEffect(() => {
         mountedRef.current = true;
+        let cancelled = false;
 
         if (window.isSecureContext && navigator.xr?.isSessionSupported) {
-            navigator.xr.isSessionSupported("immersive-ar")
-                .then((result) => {
-                    if (mountedRef.current) setSupported(result);
-                })
-                .catch(() => { });
+            navigator.xr.isSessionSupported("immersive-ar").then((result) => {
+                if (!cancelled) setSupported(result);
+            }).catch(() => { });
         }
 
         return () => {
+            cancelled = true;
             mountedRef.current = false;
             sessionRef.current?.end().catch(() => { });
         };
@@ -43,43 +56,25 @@ export default function WebXRPlacement({ modelURL }) {
         setError("");
         setPhase("starting");
 
+        const scene = new THREE.Scene();
         let session;
         let renderer;
         let hitSource;
         let ended = false;
-        const scene = new THREE.Scene();
 
-        const cleanup = () => {
+        function cleanup() {
+            if (ended) return;
             ended = true;
             hitSource?.cancel();
             renderer?.setAnimationLoop(null);
             renderer?.dispose();
-
-            const textures = new Set();
-            const materials = new Set();
-            const geometries = new Set();
-            scene.traverse((object) => {
-                if (object.geometry) geometries.add(object.geometry);
-                for (const material of [object.material].flat()) {
-                    if (!material) continue;
-                    materials.add(material);
-                    for (const value of Object.values(material)) {
-                        if (value?.isTexture) textures.add(value);
-                    }
-                }
-            });
-            textures.forEach((texture) => texture.dispose());
-            materials.forEach((material) => material.dispose());
-            geometries.forEach((geometry) => geometry.dispose());
-
+            disposeScene(scene);
             sessionRef.current = null;
-            printerRef.current = null;
-            guideRef.current = null;
+            placementRef.current = null;
             if (mountedRef.current) setPhase("idle");
-        };
+        }
 
         try {
-            // Request directly from the button tap to preserve user activation.
             session = await navigator.xr.requestSession("immersive-ar", {
                 requiredFeatures: ["local-floor", "hit-test", "dom-overlay"],
                 domOverlay: { root: overlayRef.current },
@@ -98,26 +93,32 @@ export default function WebXRPlacement({ modelURL }) {
             await renderer.xr.setSession(session);
             if (ended) return;
 
-            const camera = new THREE.PerspectiveCamera();
             const viewerSpace = await session.requestReferenceSpace("viewer");
-            hitSource = await session.requestHitTestSource({
-                space: viewerSpace,
-            });
-
-            const { scene: model } = await new GLTFLoader().loadAsync(modelURL);
-            const bounds = new THREE.Box3().setFromObject(model);
-            const center = bounds.getCenter(new THREE.Vector3());
-
-            const printer = new THREE.Group();
-            // Center the floor pivot and preserve the GLB's original scale.
-            model.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-            printer.add(model);
-            printer.visible = false;
+            if (ended) return;
+            hitSource = await session.requestHitTestSource({ space: viewerSpace });
             if (ended) {
-                scene.add(printer);
-                cleanup();
+                hitSource.cancel();
                 return;
             }
+
+            const { scene: model } = await new GLTFLoader().loadAsync(modelURL);
+            if (ended) {
+                disposeScene(model);
+                return;
+            }
+
+            const bounds = new THREE.Box3().setFromObject(model);
+            if (bounds.isEmpty()) {
+                disposeScene(model);
+                throw new Error("No renderable printer geometry.");
+            }
+
+            const center = bounds.getCenter(new THREE.Vector3());
+            model.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
+
+            const printer = new THREE.Group();
+            printer.add(model);
+            printer.visible = false;
 
             const guide = new THREE.Mesh(
                 new THREE.RingGeometry(0.14, 0.16, 40),
@@ -126,12 +127,12 @@ export default function WebXRPlacement({ modelURL }) {
             guide.rotation.x = -Math.PI / 2;
             guide.visible = false;
             scene.add(printer, guide, new THREE.HemisphereLight(0xffffff, 0x666666, 2));
-            printerRef.current = printer;
-            guideRef.current = guide;
+            placementRef.current = { printer, guide };
             setPhase("scanning");
 
+            const camera = new THREE.PerspectiveCamera();
             const orientation = new THREE.Quaternion();
-            const surfaceUp = new THREE.Vector3();
+            const up = new THREE.Vector3();
             let lastPhase = "scanning";
 
             renderer.setAnimationLoop((_time, frame) => {
@@ -143,14 +144,11 @@ export default function WebXRPlacement({ modelURL }) {
 
                     guide.visible = false;
                     if (pose) {
-                        const { position, orientation: poseRotation } = pose.transform;
-                        orientation.set(
-                            poseRotation.x, poseRotation.y, poseRotation.z, poseRotation.w
-                        );
-                        surfaceUp.set(0, 1, 0).applyQuaternion(orientation);
+                        const { position, orientation: rotation } = pose.transform;
+                        orientation.set(rotation.x, rotation.y, rotation.z, rotation.w);
+                        up.set(0, 1, 0).applyQuaternion(orientation);
 
-                        // Accept upward-facing hits near the reported floor level.
-                        if (surfaceUp.y > 0.9 && Math.abs(position.y) < 0.25) {
+                        if (up.y > 0.9 && Math.abs(position.y) < 0.25) {
                             guide.position.set(position.x, position.y + 0.005, position.z);
                             guide.visible = true;
                         }
@@ -161,15 +159,15 @@ export default function WebXRPlacement({ modelURL }) {
                         lastPhase = nextPhase;
                         setPhase(nextPhase);
                     }
-                } else {
+                } else if (printer.visible) {
                     lastPhase = "placed";
                 }
                 renderer.render(scene, camera);
             });
         } catch {
-            if (session && !ended) await session.end().catch(cleanup);
+            if (session && !ended) await session.end().catch(() => { });
+            cleanup();
             if (mountedRef.current) {
-                setPhase("idle");
                 setError("In-browser AR couldn’t start. Try the standard AR option.");
             }
         } finally {
@@ -178,9 +176,9 @@ export default function WebXRPlacement({ modelURL }) {
     }
 
     function place() {
-        const printer = printerRef.current;
-        const guide = guideRef.current;
-        if (!printer || !guide?.visible) return;
+        const placement = placementRef.current;
+        if (!placement?.guide.visible) return;
+        const { printer, guide } = placement;
 
         printer.position.copy(guide.position);
         printer.position.y -= 0.005;
@@ -190,31 +188,33 @@ export default function WebXRPlacement({ modelURL }) {
     }
 
     function reposition() {
-        if (!printerRef.current) return;
-        printerRef.current.visible = false;
+        const placement = placementRef.current;
+        if (!placement) return;
+        placement.printer.visible = false;
         setPhase("scanning");
+    }
+
+    function rotate() {
+        placementRef.current?.printer.rotateY(Math.PI / 4);
     }
 
     if (!supported || !modelURL) return null;
 
     return (
         <>
-            <button
-                type="button"
-                className={buttonClass}
-                onClick={start}
-                disabled={phase !== "idle"}
-            >
+            <button type="button" className={buttonClass} onClick={start} disabled={phase !== "idle"}>
                 {phase === "starting" ? "Starting AR…" : "Place in AR"}
             </button>
-            {error && <p role="alert">{error}</p>}
+            {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
 
             <div
                 ref={overlayRef}
                 className="pointer-events-none fixed inset-0 z-50 bg-transparent"
                 style={{ visibility: phase === "idle" ? "hidden" : "visible" }}
             >
-                <div className="pointer-events-auto fixed inset-x-0 bottom-6 flex flex-wrap justify-center gap-2 px-4">
+                <div
+                    className="pointer-events-auto fixed inset-x-0 bottom-6 flex flex-wrap justify-center gap-2 px-4"
+                >
                     {(phase === "starting" || phase === "scanning") && (
                         <p role="status" className="rounded-full bg-white px-4 py-3 text-sm">
                             {phase === "starting"
@@ -232,9 +232,7 @@ export default function WebXRPlacement({ modelURL }) {
                             <button
                                 type="button"
                                 className={buttonClass}
-                                onClick={() => {
-                                    printerRef.current.rotation.y += Math.PI / 4;
-                                }}
+                                onClick={rotate}
                             >
                                 Rotate 45°
                             </button>
@@ -245,7 +243,7 @@ export default function WebXRPlacement({ modelURL }) {
                     )}
                     <button
                         type="button"
-                        className="rounded-full bg-white px-4 py-3 text-sm"
+                        className={buttonClass}
                         onClick={() => sessionRef.current?.end().catch(() => { })}
                     >
                         Exit AR
