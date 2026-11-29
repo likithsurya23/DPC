@@ -2,14 +2,15 @@
 
 import Button from "@/components/ui/Button";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { useGLTF } from "@react-three/drei";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { ArrowLeft, LoaderCircle, RotateCcw } from "lucide-react";
 
 import Navigation from "@/components/layout/Navigation";
 import BrandLogo from "@/components/layout/BrandLogo";
@@ -21,6 +22,7 @@ import { APP_CONFIG } from "@/config/appConfig";
 import { getARPageURL } from "@/config/apiConfig";
 import { getARConfiguration } from "@/services/arService";
 import { useARSupport } from "@/hooks/useARSupport";
+import { useARLoaderStore } from "@/stores/useARLoaderStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
@@ -36,11 +38,23 @@ const DynamicARShowroomBackground = dynamic(
     { ssr: false }
 );
 
-function PhonePreview({ configuration }) {
+function PhonePreview({
+    configuration,
+    onLoaded: onPreviewLoaded,
+    onError: onPreviewError,
+    hideInlineLoader = false,
+}) {
     const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
-    const onLoaded = useCallback(() => setReady(true), []);
-    const onError = useCallback(() => setFailed(true), []);
+
+    const onLoaded = useCallback(() => {
+        setReady(true);
+        onPreviewLoaded?.();
+    }, [onPreviewLoaded]);
+
+    const onCanvasError = useCallback(() => {
+        setFailed(true);
+    }, []);
 
     return (
         <section
@@ -54,17 +68,20 @@ function PhonePreview({ configuration }) {
                         modelURL={configuration.modelURL}
                         iosURL={configuration.iosURL}
                         productName={configuration.productName}
+                        onModelLoaded={onLoaded}
+                        onModelError={onPreviewError}
+                        hideLoadingIndicator={hideInlineLoader}
                     />
                 ) : (
                     <DynamicARShowroomCanvas
                         modelURL={configuration.modelURL}
                         onModelLoaded={onLoaded}
-                        onModelError={onError}
+                        onModelError={onCanvasError}
                         phonePreview
                     />
                 )}
             </div>
-            {!ready && !failed && (
+            {!ready && !failed && !hideInlineLoader && (
                 <div role="status" className="pointer-events-none absolute inset-0 grid place-content-center gap-2 text-center text-sm text-slate-700">
                     <LoaderCircle className="mx-auto animate-spin text-red-600 motion-reduce:animate-none" size={24} />
                     Loading 3D preview…
@@ -78,6 +95,14 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     const router = useRouter();
     const containerRef = useRef(null);
     const device = useARSupport();
+    const [previewError, setPreviewError] = useState("");
+    const [previewRetryKey, setPreviewRetryKey] = useState(0);
+
+    const loaderActive = useARLoaderStore((state) => state.active);
+    const loaderTargetId = useARLoaderStore((state) => state.targetConfigurationId);
+    const dismissARLoader = useARLoaderStore((state) => state.dismiss);
+    const isTransitionLoaderActive =
+        loaderActive && (!loaderTargetId || loaderTargetId === configurationId);
 
     const {
         data: configuration,
@@ -90,6 +115,38 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
         queryFn: ({ signal }) => getARConfiguration(configurationId, { signal }),
         retry: 1,
     });
+
+    useEffect(() => {
+        if (isError && isTransitionLoaderActive) {
+            dismissARLoader();
+        }
+    }, [dismissARLoader, isError, isTransitionLoaderActive]);
+
+    const handlePreviewLoaded = useCallback(() => {
+        setPreviewError("");
+        dismissARLoader();
+    }, [dismissARLoader]);
+
+    const handlePreviewError = useCallback(
+        (message) => {
+            dismissARLoader();
+            setPreviewError(
+                message || "Unable to load the configured 3D printer preview."
+            );
+        },
+        [dismissARLoader]
+    );
+
+    const modelURL = configuration?.modelURL;
+
+    const handleRetryPreview = useCallback(() => {
+        setPreviewError("");
+        if (modelURL) {
+            useGLTF.clear(modelURL);
+        }
+        useARLoaderStore.getState().startPreviewLoading(configurationId);
+        setPreviewRetryKey((value) => value + 1);
+    }, [configurationId, modelURL]);
 
     const pageURL = getARPageURL(configurationId, configuredAppUrl);
 
@@ -187,12 +244,14 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
             </Button>
 
             {isPending ? (
-                <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-4">
-                    <LoaderCircle size={36} className="animate-spin text-[#d71920]" />
-                    <p className="text-sm font-medium text-gray-600">
-                        Preparing AR experience...
-                    </p>
-                </div>
+                isTransitionLoaderActive ? null : (
+                    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-4">
+                        <LoaderCircle size={36} className="animate-spin text-[#d71920]" />
+                        <p className="text-sm font-medium text-gray-600">
+                            Preparing AR experience...
+                        </p>
+                    </div>
+                )
             ) : isError ? (
                 <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
                     <h2 className="text-xl font-bold text-[#152336]">
@@ -221,12 +280,26 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                     <div className="relative min-h-[52dvh] flex-1 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-lg">
                         <div className="absolute inset-0">
                             <ModelViewer
-                                key={configuration.modelURL}
+                                key={`${configuration.modelURL}-${previewRetryKey}`}
                                 modelURL={configuration.modelURL}
                                 iosURL={configuration.iosURL}
                                 productName={configuration.productName}
+                                onModelLoaded={handlePreviewLoaded}
+                                onModelError={handlePreviewError}
+                                hideLoadingIndicator={isTransitionLoaderActive}
                             />
                         </div>
+                        {previewError && (
+                            <div className="absolute inset-x-4 bottom-4 z-30 flex justify-center">
+                                <Button
+                                    icon={RotateCcw}
+                                    size="compact"
+                                    onClick={handleRetryPreview}
+                                >
+                                    Retry
+                                </Button>
+                            </div>
+                        )}
                     </div>
                     <div className="mt-3 text-center">
                         <WebXRPlacement
@@ -259,7 +332,27 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                         <ARQRCode url={pageURL} />
                     </section>
                     <div data-ar-anim className="w-full">
-                        <PhonePreview key={configuration.modelURL} configuration={configuration} />
+                        <PhonePreview
+                            key={`${configuration.modelURL}-${previewRetryKey}`}
+                            configuration={configuration}
+                            onLoaded={handlePreviewLoaded}
+                            onError={handlePreviewError}
+                            hideInlineLoader={isTransitionLoaderActive}
+                        />
+                        {previewError && (
+                            <div className="mt-4 flex flex-col items-center gap-2 text-center">
+                                <p role="alert" className="text-xs font-medium text-red-700">
+                                    {previewError}
+                                </p>
+                                <Button
+                                    icon={RotateCcw}
+                                    size="compact"
+                                    onClick={handleRetryPreview}
+                                >
+                                    Retry
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </div>
             ) : null}

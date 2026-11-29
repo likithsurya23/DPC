@@ -46,6 +46,7 @@ export default function ConfigurationSummary({
     onEdit,
     onViewInAR,
     isPreparingAR = false,
+    arError = "",
 }) {
     const panelRef = useRef(null);
     const [isSaving, setIsSaving] = useState(false);
@@ -332,10 +333,23 @@ export default function ConfigurationSummary({
                         </section>
                     )}
 
-                    {error && (
-                        <p role="alert" className="rounded-lg bg-red-50 p-3 text-xs text-red-700">
-                            {error}
-                        </p>
+                    {(arError || error) && (
+                        <div
+                            role="alert"
+                            className="space-y-2 rounded-lg bg-red-50 p-3 text-xs text-red-700"
+                        >
+                            <p>{arError || error}</p>
+                            {arError && (
+                                <button
+                                    type="button"
+                                    onClick={onViewInAR}
+                                    disabled={actionsDisabled}
+                                    className={secondaryButton}
+                                >
+                                    <span>Retry View in AR</span>
+                                </button>
+                            )}
+                        </div>
                     )}
                 </div>
 

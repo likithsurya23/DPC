@@ -1,10 +1,23 @@
 import { apiRequest } from "./api";
 import { getAssetURL } from "@/config/apiConfig";
 
-export async function prepareAR(productId, accessoryIds = []) {
+export function normalizeARConfiguration(configuration) {
+    if (!configuration?.modelURL) {
+        return configuration;
+    }
+
+    return {
+        ...configuration,
+        modelURL: getAssetURL(configuration.modelURL),
+        iosURL: configuration.iosURL ? getAssetURL(configuration.iosURL) : null,
+    };
+}
+
+export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
     try {
         const response = await apiRequest("/ar/prepare", {
             method: "POST",
+            signal,
 
             headers: {
                 "Content-Type": "application/json",
@@ -22,12 +35,14 @@ export async function prepareAR(productId, accessoryIds = []) {
 
         return response.data;
     } catch (error) {
-        console.error("[AR] Failed to prepare AR configuration:", {
-            productId,
-            accessoryIds,
-            status: error?.status ?? null,
-            message: error?.message ?? String(error),
-        });
+        if (error?.name !== "AbortError") {
+            console.error("[AR] Failed to prepare AR configuration:", {
+                productId,
+                accessoryIds,
+                status: error?.status ?? null,
+                message: error?.message ?? String(error),
+            });
+        }
         throw error;
     }
 }
@@ -52,17 +67,7 @@ export async function getARConfiguration(
             throw new Error("AR configuration is missing a 3D model URL.");
         }
 
-        return {
-            ...configuration,
-
-            modelURL: getAssetURL(
-                configuration.modelURL
-            ),
-
-            iosURL: configuration.iosURL
-                ? getAssetURL(configuration.iosURL)
-                : null,
-        };
+        return normalizeARConfiguration(configuration);
     } catch (error) {
         if (error?.name !== "AbortError") {
             console.error("[AR] Failed to retrieve AR configuration:", {

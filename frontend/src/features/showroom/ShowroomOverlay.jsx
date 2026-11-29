@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -25,8 +26,9 @@ import ConfiguratorPanel from "@/features/configurator/ConfiguratorPanel";
 import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
 import { useProducts } from "@/hooks/useProducts";
-import { prepareAR } from "@/services/arService";
+import { normalizeARConfiguration, prepareAR } from "@/services/arService";
 import { getSavedConfiguration } from "@/services/configurationService";
+import { useARLoaderStore } from "@/stores/useARLoaderStore";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import { useProductStore } from "@/stores/useProductStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
@@ -262,9 +264,12 @@ function SavedConfigurationHydrator({ onLoadError }) {
 
 export default function ShowroomOverlay() {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const overlayRef = useRef(null);
+    const prepareAbortRef = useRef(null);
     const [isOverviewOpen, setIsOverviewOpen] = useState(false);
     const [isPreparingAR, setIsPreparingAR] = useState(false);
+    const [arError, setArError] = useState("");
     const [savedConfigError, setSavedConfigError] = useState("");
 
     const { products } = useProducts();
@@ -381,7 +386,20 @@ export default function ShowroomOverlay() {
         resetHotspots,
     ]);
 
+    useEffect(() => {
+        return () => {
+            if (prepareAbortRef.current) {
+                prepareAbortRef.current.abort();
+                prepareAbortRef.current = null;
+                if (useARLoaderStore.getState().status === "preparing") {
+                    useARLoaderStore.getState().dismiss();
+                }
+            }
+        };
+    }, []);
+
     function handleBackToCatalogue() {
+        setArError("");
         closeConfigurator();
         closeSummary();
         resetHotspots();
@@ -389,26 +407,69 @@ export default function ShowroomOverlay() {
         returnToShowroom();
     }
 
-    async function handleViewInAR() {
-        if (!product || isPreparingAR) return;
+    const handleEditFromSummary = useCallback(() => {
+        setArError("");
+        editConfiguration();
+    }, [editConfiguration]);
 
+    async function handleViewInAR() {
+        if (
+            !product ||
+            isPreparingAR ||
+            useARLoaderStore.getState().active
+        ) {
+            return;
+        }
+
+        const controller = new AbortController();
+        prepareAbortRef.current = controller;
+
+        setArError("");
         setIsPreparingAR(true);
+        useARLoaderStore.getState().startPreparing();
 
         try {
-            const configuration = await prepareAR(product.id, currentAccessoryIds);
+            const configuration = await prepareAR(
+                product.id,
+                currentAccessoryIds,
+                { signal: controller.signal }
+            );
 
             if (!configuration?.configurationId) {
                 throw new Error("Invalid AR configuration.");
             }
 
-            closeConfigurator();
-            closeSummary();
-            resetHotspots();
+            if (controller.signal.aborted) {
+                return;
+            }
+
+            const normalized = normalizeARConfiguration(configuration);
+            if (normalized?.modelURL) {
+                queryClient.setQueryData(
+                    ["ar-configuration", configuration.configurationId],
+                    normalized
+                );
+            }
+
+            useARLoaderStore
+                .getState()
+                .startPreviewLoading(configuration.configurationId);
 
             router.push(`/ar/${configuration.configurationId}`);
         } catch (error) {
+            if (error?.name === "AbortError" || controller.signal.aborted) {
+                return;
+            }
             console.error("AR preparation failed:", error);
+            useARLoaderStore.getState().dismiss();
+            setArError(
+                error?.message ||
+                    "Unable to prepare AR preview. Please try again."
+            );
         } finally {
+            if (prepareAbortRef.current === controller) {
+                prepareAbortRef.current = null;
+            }
             setIsPreparingAR(false);
         }
     }
@@ -567,9 +628,10 @@ export default function ShowroomOverlay() {
                 <ConfigurationSummary
                     key={product.id}
                     product={product}
-                    onEdit={editConfiguration}
+                    onEdit={handleEditFromSummary}
                     onViewInAR={handleViewInAR}
                     isPreparingAR={isPreparingAR}
+                    arError={arError}
                 />
             )}
 

@@ -15,9 +15,22 @@ export default function ModelViewer({
     modelURL,
     iosURL,
     productName = "SHARP Printer",
+    onModelLoaded,
+    onModelError,
+    hideLoadingIndicator = false,
 }) {
     const viewerRef = useRef(null);
     const device = useARSupport();
+    const onModelLoadedRef = useRef(onModelLoaded);
+    const onModelErrorRef = useRef(onModelError);
+
+    useEffect(() => {
+        onModelLoadedRef.current = onModelLoaded;
+    }, [onModelLoaded]);
+
+    useEffect(() => {
+        onModelErrorRef.current = onModelError;
+    }, [onModelError]);
 
     const [isRegistered, setIsRegistered] = useState(false);
     const [isLoaded, setIsLoaded] = useState(false);
@@ -58,7 +71,9 @@ export default function ModelViewer({
                     message: initError?.message ?? String(initError),
                 });
                 if (active) {
-                    setError("Unable to initialize the AR viewer.");
+                    const message = "Unable to initialize the AR viewer.";
+                    setError(message);
+                    onModelErrorRef.current?.(message);
                 }
             });
 
@@ -117,6 +132,7 @@ export default function ModelViewer({
 
             setIsLoaded(true);
             setError("");
+            onModelLoadedRef.current?.();
 
             void evaluateARCapabilities("load");
 
@@ -135,7 +151,9 @@ export default function ModelViewer({
                 type: detail?.type ?? "unknown",
                 sourceError: detail?.sourceError?.message ?? detail?.sourceError ?? null,
             });
-            setError("Unable to load the configured 3D printer model.");
+            const message = "Unable to load the configured 3D printer model.";
+            setError(message);
+            onModelErrorRef.current?.(message);
         }
 
         function handleARStatus(event) {
@@ -293,7 +311,7 @@ export default function ModelViewer({
                 <span slot="ar-button" aria-hidden="true" hidden />
             </model-viewer>
 
-            {!isLoaded && !error && (
+            {!isLoaded && !error && !hideLoadingIndicator && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-xs text-gray-600 shadow-xs">
                         <LoaderCircle size={14} className="animate-spin text-[#d71920]" />

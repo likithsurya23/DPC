@@ -1,5 +1,6 @@
 import "./globals.css";
 
+import ARPreviewLoader from "@/components/layout/ARPreviewLoader";
 import ShowroomEntry from "@/components/layout/ShowroomEntry";
 import AppProviders from "@/providers/AppProviders";
 import { APP_CONFIG } from "@/config/appConfig";
@@ -19,6 +20,7 @@ export default function RootLayout({ children }) {
       <body>
         <AppProviders>
           <ShowroomEntry>{children}</ShowroomEntry>
+          <ARPreviewLoader />
         </AppProviders>
       </body>
     </html>
