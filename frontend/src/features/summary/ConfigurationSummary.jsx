@@ -14,6 +14,7 @@ import {
     Smartphone,
 } from "lucide-react";
 
+import { getButtonClassName } from "@/components/ui/Button";
 import { APP_CONFIG } from "@/config/appConfig";
 import { ACCESSORIES } from "@/config/showroomConfig";
 import { saveConfiguration } from "@/services/configurationService";
@@ -41,23 +42,14 @@ const raisedRow =
     "flex min-h-12 items-center gap-3 rounded-xl border border-white px-3 py-1.5 " +
     "shadow-[inset_0_1px_0_white,0_2px_0_#c9c9d1,0_4px_7px_#18203324]";
 
-const button =
-    "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border " +
-    "px-2 py-2 text-center text-xs font-semibold leading-tight transition " +
-    "active:translate-y-px disabled:opacity-50 focus-visible:outline-2 " +
-    "focus-visible:outline-offset-2 focus-visible:outline-[#d71920]";
+const button = getButtonClassName({
+    size: "compact",
+    className: "h-full w-full px-2 py-2",
+});
 
-const secondaryButton =
-    button +
-    " border-white bg-gradient-to-b from-white to-[#ededf1] text-slate-900 " +
-    "shadow-[inset_0_1px_0_white,0_2px_0_#c5c6ce,0_4px_7px_#18203325] " +
-    "hover:brightness-105";
+const secondaryButton = button;
 
-const primaryButton =
-    button +
-    " border-[#b7131b] bg-gradient-to-b from-[#ef233c] to-[#a90b20] text-white " +
-    "shadow-[inset_0_1px_0_#ffffff70,0_2px_0_#790b16,0_4px_7px_#9c102c45] " +
-    "hover:brightness-110";
+const primaryButton = button;
 
 function formatPrice(price) {
     return Number.isFinite(price) ? usd.format(price) : "Pricing pending";
@@ -65,6 +57,7 @@ function formatPrice(price) {
 
 export default function ConfigurationSummary({
     product,
+    onEdit,
     onViewInAR,
     isPreparingAR = false,
 }) {
@@ -79,8 +72,8 @@ export default function ConfigurationSummary({
     const selectedAccessories = useConfigurationStore(
         (state) => state.selectedAccessories
     );
-    const initializeConfiguration = useConfigurationStore(
-        (state) => state.initializeConfiguration
+    const editConfiguration = useConfigurationStore(
+        (state) => state.editConfiguration
     );
 
     useGSAP(
@@ -214,7 +207,7 @@ export default function ConfigurationSummary({
         setSharedConfiguration(null);
         setCopied(false);
         setError("");
-        initializeConfiguration(product.id);
+        (onEdit ?? editConfiguration)();
     }
 
     return (
@@ -233,12 +226,14 @@ export default function ConfigurationSummary({
                     flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]
                     border border-white bg-gradient-to-br from-white
                     via-[#f8f8fa] to-[#e8e9ef]
-                    shadow-[inset_0_0_0_2px_#fff9,1px_2px_0_#e01920,3px_5px_0_#a0a2ab,0_16px_28px_#151a3050]
-                    md:[transform:rotateY(-5deg)]
+                    shadow-[inset_0_0_0_1px_white,0_2px_0_#d71920,0_5px_0_#a8abb3,0_16px_32px_-12px_#17233866]
+
                 "
             >
                 <header className="flex shrink-0 items-center gap-2 px-4 pb-3 pt-4 md:px-5">
-                    <Box size={20} className="shrink-0 text-[#d71920]" aria-hidden="true" />
+                    <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white bg-linear-to-b from-white to-[#f5dce0] text-[#bc111d] shadow-[0_2px_0_#d4b9bd]">
+                        <Box size={19} aria-hidden="true" />
+                    </span>
                     <h2 className="text-lg font-bold tracking-tight text-slate-900">
                         Configuration Summary
                     </h2>
@@ -269,11 +264,11 @@ export default function ConfigurationSummary({
                             Selected Accessories ({configuredAccessories.length})
                         </h3>
                         {configuredAccessories.length > 0 ? (
-                            <ul className="space-y-2">
+                            <ul className="divide-y divide-[#dce0e6] overflow-hidden rounded-xl border border-[#cdd2da] bg-[#f7f8fa] shadow-[inset_0_2px_4px_#18203315,0_1px_0_white]">
                                 {configuredAccessories.map((accessory) => (
                                     <li
                                         key={accessory.id}
-                                        className={`${raisedRow} bg-gradient-to-br from-white to-[#ececf0]`}
+                                        className="flex min-h-12 items-center gap-3 px-3 py-1.5"
                                     >
                                         <AccessoryThumbnail accessoryId={accessory.id} />
                                         <span className="min-w-0 text-sm font-semibold text-slate-900">
@@ -292,7 +287,7 @@ export default function ConfigurationSummary({
                     <section
                         data-summary-item
                         aria-label="Price breakdown"
-                        className="space-y-3 rounded-2xl border border-white bg-white/60 p-3"
+                        className="space-y-3 rounded-xl border border-[#d5d8df] bg-[#f9fafb] p-3 shadow-[inset_0_1px_3px_#15233612,0_1px_0_white]"
                     >
                         <dl className="space-y-2 text-sm">
                             <div className="flex justify-between gap-3">
@@ -312,7 +307,7 @@ export default function ConfigurationSummary({
                         </dl>
 
                         <div className="border-t border-slate-200 pt-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-gradient-to-br from-white to-[#f9dfe5] px-3 py-2.5 shadow-[inset_0_1px_0_white,0_2px_0_#e7a0ab,0_4px_7px_#b8131a25]">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-l-[3px] border-[#d71920] pl-3 py-1">
                                 <div>
                                     <p className="text-sm font-bold text-slate-900">
                                         Estimated total
@@ -350,10 +345,10 @@ export default function ConfigurationSummary({
                                 onFocus={(event) => event.currentTarget.select()}
                                 className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-700"
                             />
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="grid grid-cols-2 items-stretch gap-2">
                                 <button type="button" onClick={handleCopy} className={secondaryButton}>
-                                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                                    {copied ? "Copied" : "Copy Link"}
+                                    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                                    <span>{copied ? "Copied" : "Copy Link"}</span>
                                 </button>
                                 <a
                                     href={sharedURL}
@@ -362,7 +357,7 @@ export default function ConfigurationSummary({
                                     className={secondaryButton}
                                 >
                                     <ExternalLink size={14} aria-hidden="true" />
-                                    Open
+                                    <span>Open</span>
                                 </a>
                             </div>
                         </section>
@@ -375,7 +370,7 @@ export default function ConfigurationSummary({
                     )}
                 </div>
 
-                <footer className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/80 px-4 pb-4 pt-3 md:px-5">
+                <footer className="grid shrink-0 grid-cols-3 items-stretch gap-2 border-t border-[#d1d4dc] bg-linear-to-b from-[#f3f4f7] to-[#e4e6eb] px-4 pb-4 pt-3 md:px-5">
                     <button
                         type="button"
                         onClick={handleEdit}
@@ -383,7 +378,7 @@ export default function ConfigurationSummary({
                         className={secondaryButton}
                     >
                         <SlidersHorizontal size={15} className="shrink-0" aria-hidden="true" />
-                        <span>Edit Configuration</span>
+                        <span>Edit</span>
                     </button>
 
                     <button
