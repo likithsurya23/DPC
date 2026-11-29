@@ -5,6 +5,7 @@ import {
     resolveAppUrl,
     resolveAssetBaseUrl,
 } from "./appConfig";
+import { buildARPageURL } from "@/utils/arUrl";
 
 export const API_CONFIG = {
     get baseURL() {
@@ -35,11 +36,8 @@ export function getAssetURL(path) {
     return base ? new URL(path, base).toString() : path;
 }
 
-export function getARPageURL(configurationId) {
-    const arPath = `${APP_CONFIG.routes.ar}/${encodeURIComponent(configurationId)}`;
-    // Always prefer configured NEXT_PUBLIC_APP_URL (e.g., public HTTPS tunnel URL) over localhost origin
-    const base = API_CONFIG.appURL || getRuntimeOrigin();
-    return base ? new URL(arPath, base).toString() : arPath;
+export function getARPageURL(configurationId, preferredAppUrl = "") {
+    return buildARPageURL(configurationId, preferredAppUrl);
 }
 
 export function isLoopbackURL(url) {

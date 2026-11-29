@@ -1,5 +1,9 @@
 function trimEnv(value) {
-    return typeof value === "string" ? value.trim() : "";
+    if (typeof value !== "string") {
+        return "";
+    }
+
+    return value.trim().replace(/^['"]+|['"]+$/g, "");
 }
 
 export function isLoopbackUrl(url) {
