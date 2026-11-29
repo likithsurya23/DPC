@@ -1,6 +1,10 @@
 import dotenv from "dotenv";
+import { fileURLToPath } from "node:url";
 
-dotenv.config();
+dotenv.config({
+    path: fileURLToPath(new URL("../../.env", import.meta.url)),
+    quiet: true,
+});
 
 const rawOrigins = [
     process.env.FRONTEND_URL || "",
@@ -23,5 +27,7 @@ export const envConfig = {
     allowLocalOrigins: process.env.ALLOW_LOCAL_ORIGINS !== "false",
     apiPrefix: process.env.API_PREFIX || "/api/v1",
     assetsRoute: process.env.ASSETS_ROUTE || "/assets",
+    mongoUri: process.env.MONGODB_URI || "",
+    mongoDbName: process.env.MONGODB_DB_NAME || "dpc",
 };
 

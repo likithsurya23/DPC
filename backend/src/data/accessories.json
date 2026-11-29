@@ -6,6 +6,9 @@
         "file": "accessories/BP-TR12.glb",
         "modelPath": "/assets/models/accessories/BP-TR12.glb",
         "exclusiveGroup": "bp-tr12-group",
+        "price": 200,
+        "currency": "USD",
+        "samplePricing": true,
         "position": [0, 0, 0],
         "rotation": [0, 0, 0],
         "scale": 1
@@ -17,6 +20,9 @@
         "file": "accessories/BP-TR12 1.glb",
         "modelPath": "/assets/models/accessories/BP-TR12%201.glb",
         "exclusiveGroup": "bp-tr12-group",
+        "price": 350,
+        "currency": "USD",
+        "samplePricing": true,
         "position": [0, 0, 0],
         "rotation": [0, 0, 0],
         "scale": 1
@@ -27,6 +33,9 @@
         "description": "Multi-tray floor-standing finisher with stapling and sorting support.",
         "file": "accessories/Finisher-FN15.glb",
         "modelPath": "/assets/models/accessories/Finisher-FN15.glb",
+        "price": 1200,
+        "currency": "USD",
+        "samplePricing": true,
         "position": [0, 0, 0],
         "rotation": [0, 0, 0],
         "scale": 1
@@ -37,6 +46,9 @@
         "description": "Side high-capacity paper feed cabinet for continuous print runs.",
         "file": "accessories/Large-Capacitor-LC10.glb",
         "modelPath": "/assets/models/accessories/Large-Capacitor-LC10.glb",
+        "price": 750,
+        "currency": "USD",
+        "samplePricing": true,
         "position": [0, 0, 0],
         "rotation": [0, 0, 0],
         "scale": 1
@@ -47,6 +59,9 @@
         "description": "Dual-drawer pedestal paper cassette unit supporting extra media sizes.",
         "file": "accessories/TRAY-DE12.glb",
         "modelPath": "/assets/models/accessories/TRAY-DE12.glb",
+        "price": 500,
+        "currency": "USD",
+        "samplePricing": true,
         "position": [0, 0, 0],
         "rotation": [0, 0, 0],
         "scale": 1

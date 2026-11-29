@@ -1,17 +1,19 @@
 import { Router } from "express";
-import { CATALOG_PRODUCTS } from "../config/arConfig.js";
+import { loadCatalog } from "../config/arConfig.js";
 
 const router = Router();
 
 router.get("/", (req, res) => {
+    const { catalogProducts } = loadCatalog();
     res.json({
         success: true,
-        data: CATALOG_PRODUCTS,
+        data: catalogProducts,
     });
 });
 
 router.get("/:id", (req, res) => {
-    const product = CATALOG_PRODUCTS.find(
+    const { catalogProducts } = loadCatalog();
+    const product = catalogProducts.find(
         (item) => item.id === req.params.id
     );
 

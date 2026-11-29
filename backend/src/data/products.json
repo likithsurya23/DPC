@@ -9,6 +9,10 @@
         "rotation": [0, 0, 0],
         "scale": 1,
         "supportsHotspots": true,
+        "price": 8900,
+        "currency": "USD",
+        "samplePricing": true,
+        "maxAccessories": 5,
         "dimensions": {
             "width": 0.603,
             "height": 0.822,
