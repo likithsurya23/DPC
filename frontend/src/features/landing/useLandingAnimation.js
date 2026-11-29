@@ -14,7 +14,6 @@ export function useLandingAnimation({
     containerRef,
     layoutConfig,
     reducedMotion,
-    onNavigateShowroom,
 }) {
     const sceneNodesRef = useRef({});
 
@@ -47,7 +46,7 @@ export function useLandingAnimation({
         printerRotY: BASE_ROT_Y,
     });
 
-    const isNavigatingRef = useRef(false);
+
     const continuousTweensRef = useRef([]);
     const parallaxXToRef = useRef(null);
     const parallaxYToRef = useRef(null);
@@ -69,7 +68,7 @@ export function useLandingAnimation({
 
     // Sync layout changes when viewport switches between desktop / tablet / mobile
     useEffect(() => {
-        if (!entrancePlayedRef.current || isNavigatingRef.current) return;
+        if (!entrancePlayedRef.current) return;
 
         const state = cameraStateRef.current;
         if (reducedMotion) {
@@ -96,7 +95,7 @@ export function useLandingAnimation({
     }, [layoutConfig, reducedMotion]);
 
     const startContinuousAnimations = useCallback(() => {
-        if (reducedMotion || isNavigatingRef.current) return;
+        if (reducedMotion) return;
 
         continuousTweensRef.current.forEach((t) => t.kill());
         continuousTweensRef.current = [];
@@ -389,7 +388,7 @@ export function useLandingAnimation({
 
     const handlePointerMove = useCallback(
         (event) => {
-            if (reducedMotion || isNavigatingRef.current) return;
+            if (reducedMotion) return;
             if (!parallaxXToRef.current || !parallaxYToRef.current) return;
 
             const rect = containerRef.current?.getBoundingClientRect();
@@ -405,13 +404,13 @@ export function useLandingAnimation({
     );
 
     const handlePointerLeave = useCallback(() => {
-        if (reducedMotion || isNavigatingRef.current) return;
+        if (reducedMotion) return;
         if (parallaxXToRef.current) parallaxXToRef.current(0);
         if (parallaxYToRef.current) parallaxYToRef.current(0);
     }, [reducedMotion]);
 
     const handleCtaMouseEnter = useCallback(() => {
-        if (reducedMotion || isNavigatingRef.current || !containerRef.current) return;
+        if (reducedMotion || !containerRef.current) return;
 
         const cta = containerRef.current.querySelector("[data-anim='cta']");
         const arrow = containerRef.current.querySelector("[data-anim='cta-arrow']");
@@ -419,8 +418,6 @@ export function useLandingAnimation({
         if (cta) {
             gsap.to(cta, {
                 scale: 1.045,
-                boxShadow:
-                    "0 18px 38px -6px rgba(208, 12, 19, 0.65), 0 6px 16px rgba(0, 0, 0, 0.18)",
                 duration: 0.32,
                 ease: "power2.out",
                 overwrite: "auto",
@@ -438,7 +435,7 @@ export function useLandingAnimation({
     }, [containerRef, reducedMotion]);
 
     const handleCtaMouseLeave = useCallback(() => {
-        if (reducedMotion || isNavigatingRef.current || !containerRef.current) return;
+        if (reducedMotion || !containerRef.current) return;
 
         const cta = containerRef.current.querySelector("[data-anim='cta']");
         const arrow = containerRef.current.querySelector("[data-anim='cta-arrow']");
@@ -446,8 +443,6 @@ export function useLandingAnimation({
         if (cta) {
             gsap.to(cta, {
                 scale: 1,
-                boxShadow:
-                    "0 12px 28px -6px rgba(201, 13, 20, 0.52), 0 4px 10px rgba(0, 0, 0, 0.14)",
                 duration: 0.32,
                 ease: "power2.out",
                 overwrite: "auto",
@@ -464,74 +459,6 @@ export function useLandingAnimation({
         }
     }, [containerRef, reducedMotion]);
 
-    const handleCtaClick = useCallback(() => {
-        if (isNavigatingRef.current) return;
-        isNavigatingRef.current = true;
-
-        continuousTweensRef.current.forEach((t) => t.kill());
-        continuousTweensRef.current = [];
-
-        if (reducedMotion) {
-            onNavigateShowroom();
-            return;
-        }
-
-        const exitTl = gsap.timeline({
-            onComplete: () => {
-                onNavigateShowroom();
-            },
-        });
-
-        exitTl.to(
-            cameraStateRef.current,
-            {
-                posX: layoutConfig.pushInPosition[0],
-                posY: layoutConfig.pushInPosition[1],
-                posZ: layoutConfig.pushInPosition[2],
-                targetX: layoutConfig.pushInTarget[0],
-                targetY: layoutConfig.pushInTarget[1],
-                targetZ: layoutConfig.pushInTarget[2],
-                idleX: 0,
-                idleY: 0,
-                parallaxX: 0,
-                parallaxY: 0,
-                duration: 0.72,
-                ease: "power2.inOut",
-            },
-            0
-        );
-
-        if (containerRef.current) {
-            const content = containerRef.current.querySelector("[data-anim='content']");
-            const veil = containerRef.current.querySelector("[data-anim='veil']");
-
-            if (content) {
-                exitTl.to(
-                    content,
-                    {
-                        autoAlpha: 0,
-                        y: -14,
-                        duration: 0.45,
-                        ease: "power2.in",
-                    },
-                    0
-                );
-            }
-
-            if (veil) {
-                exitTl.to(
-                    veil,
-                    {
-                        autoAlpha: 1,
-                        duration: 0.42,
-                        ease: "power2.in",
-                    },
-                    0.3
-                );
-            }
-        }
-    }, [containerRef, layoutConfig, onNavigateShowroom, reducedMotion]);
-
     return {
         getCameraState,
         getSceneAnimState,
@@ -542,6 +469,5 @@ export function useLandingAnimation({
         handlePointerLeave,
         handleCtaMouseEnter,
         handleCtaMouseLeave,
-        handleCtaClick,
     };
 }

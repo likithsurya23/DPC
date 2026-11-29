@@ -3,6 +3,7 @@
 import { ArrowRight } from "lucide-react";
 
 import BrandLogo from "@/components/layout/BrandLogo";
+import { getButtonClassName } from "@/components/ui/Button";
 
 export default function HeroContent({
     onCtaMouseEnter,
@@ -94,23 +95,11 @@ export default function HeroContent({
                     onClick={onCtaClick}
                     onMouseEnter={onCtaMouseEnter}
                     onMouseLeave={onCtaMouseLeave}
-                    style={{
-                        background:
-                            "linear-gradient(180deg, #e21a22 0%, #c40c13 56%, #9e050a 100%)",
-                        boxShadow:
-                            "0 12px 28px -6px rgba(201, 13, 20, 0.52), 0 4px 10px rgba(0, 0, 0, 0.14)",
-                    }}
-                    className="
-                        pointer-events-auto inline-flex items-center
-                        gap-3.5 rounded-full border border-white/25
-                        px-7 py-3.5 text-sm font-semibold
-                        tracking-[0.01em] text-white
-                        focus-visible:outline-2 focus-visible:outline-offset-4
-                        focus-visible:outline-[#c90d14]
-                        lg:px-8 lg:py-4 lg:text-[15px]
-                    "
+                    className={getButtonClassName({
+                        className:
+                            "pointer-events-auto gap-3 px-6 py-3.5 text-sm lg:px-7 lg:py-4 lg:text-[15px]",
+                    })}
                 >
-                    <span>Explore Virtual Showroom</span>
                     <span
                         data-anim="cta-arrow"
                         aria-hidden="true"
@@ -118,6 +107,7 @@ export default function HeroContent({
                     >
                         <ArrowRight size={18} strokeWidth={2.3} />
                     </span>
+                    <span>Explore Catalogue</span>
                 </button>
             </div>
         </div>

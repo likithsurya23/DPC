@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
+import { useShowroomEntry } from "@/components/layout/ShowroomEntry";
 
-import { APP_CONFIG } from "@/config/appConfig";
+
 
 import HeroContent from "./HeroContent";
 import { WebGLFallback } from "./ShowroomScene";
@@ -25,9 +25,9 @@ function detectWebGLSupport() {
         const canvas = document.createElement("canvas");
         return Boolean(
             window.WebGLRenderingContext &&
-                (canvas.getContext("webgl2") ||
-                    canvas.getContext("webgl") ||
-                    canvas.getContext("experimental-webgl"))
+            (canvas.getContext("webgl2") ||
+                canvas.getContext("webgl") ||
+                canvas.getContext("experimental-webgl"))
         );
     } catch {
         return false;
@@ -35,7 +35,7 @@ function detectWebGLSupport() {
 }
 
 export default function LandingPage({ fontClassName = "" }) {
-    const router = useRouter();
+    const enterShowroom = useShowroomEntry();
     const containerRef = useRef(null);
 
     const [viewportMode, setViewportMode] = useState("desktop");
@@ -83,10 +83,6 @@ export default function LandingPage({ fontClassName = "" }) {
 
     const isMobile = viewportMode === "mobile";
 
-    const handleNavigateShowroom = useCallback(() => {
-        router.push(APP_CONFIG.routes.showroom);
-    }, [router]);
-
     const {
         getCameraState,
         getSceneAnimState,
@@ -97,12 +93,10 @@ export default function LandingPage({ fontClassName = "" }) {
         handlePointerLeave,
         handleCtaMouseEnter,
         handleCtaMouseLeave,
-        handleCtaClick,
     } = useLandingAnimation({
         containerRef,
         layoutConfig,
         reducedMotion,
-        onNavigateShowroom: handleNavigateShowroom,
     });
 
     const onPrinterLoaded = useCallback(() => {
@@ -157,7 +151,7 @@ export default function LandingPage({ fontClassName = "" }) {
                     "
                 >
                     <span className="h-2 w-2 animate-pulse rounded-full bg-[#c90d14]" />
-                    <span>Loading 3D Showroom...</span>
+                    <span>Loading 3D preview…</span>
                 </div>
             )}
 
@@ -165,7 +159,7 @@ export default function LandingPage({ fontClassName = "" }) {
             <HeroContent
                 onCtaMouseEnter={handleCtaMouseEnter}
                 onCtaMouseLeave={handleCtaMouseLeave}
-                onCtaClick={handleCtaClick}
+                onCtaClick={enterShowroom}
             />
 
             {/* Entrance & exit cinematic reveal veil */}
