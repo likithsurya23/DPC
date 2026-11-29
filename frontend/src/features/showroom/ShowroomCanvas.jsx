@@ -4,6 +4,7 @@ import { Component } from "react";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 
+import Button from "@/components/ui/Button";
 import ShowroomScene from "./ShowroomScene";
 
 import { SHOWROOM_CONFIG } from "@/config/showroomConfig";
@@ -46,15 +47,12 @@ class SceneErrorBoundary extends Component {
                         model availability.
                     </p>
 
-                    <button
+                    <Button
                         onClick={() => window.location.reload()}
-                        className="
-                            mt-5 rounded-lg bg-primary
-                            px-5 py-3 text-sm text-white
-                        "
+                        className="mt-5"
                     >
                         Try Again
-                    </button>
+                    </Button>
                 </div>
             );
         }

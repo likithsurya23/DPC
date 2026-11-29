@@ -389,6 +389,8 @@ function ProductPlatform({ expanded }) {
 export default function ShowroomEnvironment({
     isExpandedPlatform,
     showBackdrop = true,
+    showPlatform = true,
+    studioPreview = false,
 } = {}) {
     const [isMobile, setIsMobile] = useState(false);
 
@@ -409,10 +411,10 @@ export default function ShowroomEnvironment({
             <color attach="background" args={[env.backgroundColor]} />
             <fog attach="fog" args={[env.backgroundColor, 11, 22]} />
 
-            <Floor isMobile={isMobile} />
-            <Architecture />
-            {showBackdrop && <IlluminatedBackdrop />}
-            <ProductPlatform expanded={isExpandedPlatform} />
+            <Floor isMobile={isMobile || studioPreview} />
+            {!studioPreview && <Architecture />}
+            {showBackdrop && !studioPreview && <IlluminatedBackdrop />}
+            {showPlatform && <ProductPlatform expanded={isExpandedPlatform} />}
         </>
     );
 }

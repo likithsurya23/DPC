@@ -3,6 +3,7 @@
 import { Component, Suspense } from "react";
 import { Html, useGLTF } from "@react-three/drei";
 
+import Button from "@/components/ui/Button";
 import ProductViewer from "@/features/product/ProductViewer";
 import { useConfiguration } from "@/hooks/useConfiguration";
 import { useProducts } from "@/hooks/useProducts";
@@ -56,13 +57,13 @@ class ModelErrorBoundary extends Component {
                             Check the model availability and backend connection.
                         </p>
 
-                        <button
-                            type="button"
+                        <Button
+                            size="compact"
                             onClick={this.retry}
-                            className="mt-4 rounded-lg bg-primary px-4 py-2 text-xs text-white"
+                            className="mt-4"
                         >
                             Retry Model
-                        </button>
+                        </Button>
                     </div>
                 </Html>
             );

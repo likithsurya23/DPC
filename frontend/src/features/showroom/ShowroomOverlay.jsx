@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
-    ArrowLeft,
     ArrowRight,
     MousePointer2,
     Rotate3D,
@@ -14,8 +13,10 @@ import {
     Settings,
     ZoomIn,
     ZoomOut,
+    ArrowLeft
 } from "lucide-react";
 
+import Button, { getButtonClassName } from "@/components/ui/Button";
 import BrandLogo from "@/components/layout/BrandLogo";
 import Navigation from "@/components/layout/Navigation";
 import { APP_CONFIG } from "@/config/appConfig";
@@ -47,16 +48,9 @@ const catalogueCardClass = `
     md:p-7 lg:left-16
 `;
 
-const redButtonClass = `
-    inline-flex min-h-11 items-center justify-center gap-2 rounded-xl
-    border border-[#ef6268] bg-linear-to-b from-[#ed2028] to-[#bc0b14]
-    px-3 py-2 text-sm font-semibold text-white
-    shadow-[inset_0_1px_1px_#ffffff70,0_3px_0_#990b12,0_7px_14px_-7px_#a30d13]
-    transition-colors hover:from-[#ff333b]
-    focus-visible:outline-2 focus-visible:outline-offset-4
-    focus-visible:outline-[#d71920] disabled:cursor-not-allowed
-    disabled:opacity-50
-`;
+const redButtonClass = getButtonClassName({
+    className: "h-full w-full px-3 py-2.5 text-sm",
+});
 
 function CatalogueEntry({ canOpen, onOpen }) {
     return (
@@ -105,7 +99,10 @@ function CatalogueEntry({ canOpen, onOpen }) {
                         aria-label="View Sharp BP-51C overview"
                         disabled={!canOpen}
                         onClick={onOpen}
-                        className={`${redButtonClass} h-12 w-12 shrink-0`}
+                        className={getButtonClassName({
+                            iconOnly: true,
+                            className: "h-12 w-12 shrink-0",
+                        })}
                     >
                         <ArrowRight size={20} aria-hidden="true" />
                     </button>
@@ -115,30 +112,17 @@ function CatalogueEntry({ canOpen, onOpen }) {
     );
 }
 
-function ProductOverview({ selectedAccessoryIds, onConfigure, onBack }) {
-    const selected = new Set(selectedAccessoryIds);
-    const paperFeed = selected.has("bp-tr12-variant")
-        ? "BP TR12 Variant"
-        : selected.has("bp-tr12")
-            ? "BP TR12"
-            : "None";
-
+function ProductOverview({ onConfigure, onBack }) {
     const rows = [
         ["Selected Base Model", "BP-TU11 — Exit Tray Cabinet"],
-        ["Selected Finisher", selected.has("finisher-fn15") ? "Finisher FN15" : "None"],
-        ["Selected Tray", selected.has("tray-de12") ? "Tray DE12" : "None"],
-        [
-            "Selected Paper Box",
-            selected.has("large-capacitor-lc10") ? "Large Capacitor LC10" : "None",
-        ],
-        ["Selected Accessories", paperFeed],
+        ["Selected Finisher", "None"],
+        ["Selected Tray", "None"],
+        ["Selected Paper Box", "None"],
+        ["Selected Accessories", "None"],
     ];
 
     return (
-        <section
-            aria-labelledby="overview-title"
-            className={catalogueCardClass}
-        >
+        <section aria-labelledby="overview-title" className={catalogueCardClass}>
             <div data-overlay-enter>
                 <h1 id="overview-title" className="text-2xl font-extrabold">
                     Overview
@@ -163,36 +147,28 @@ function ProductOverview({ selectedAccessoryIds, onConfigure, onBack }) {
                     {rows.map(([label, value]) => (
                         <div key={label}>
                             <dt className="text-sm font-semibold">{label}</dt>
-                            <dd className="mt-0.5 text-sm text-slate-600">
-                                {value}
-                            </dd>
+                            <dd className="mt-1 text-sm text-slate-600">{value}</dd>
                         </div>
                     ))}
                 </dl>
 
-                <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                <div className="mt-5 grid items-stretch gap-2.5 sm:grid-cols-2">
                     <button
                         type="button"
                         onClick={onConfigure}
                         className={redButtonClass}
                     >
                         <Settings size={15} aria-hidden="true" />
-                        Configure Printer
+                        <span>Configure Printer</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={onBack}
-                        className="
-                            min-h-11 rounded-xl border border-slate-200
-                            bg-white px-3 py-2 text-sm font-medium
-                            text-slate-700 hover:bg-slate-50
-                            focus-visible:outline-2
-                            focus-visible:outline-offset-4
-                            focus-visible:outline-[#d71920]
-                        "
+                        className={redButtonClass}
                     >
-                        Back to Catalogue
+                        <ArrowLeft size={15} aria-hidden="true" />
+                        <span>Back</span>
                     </button>
                 </div>
             </div>
@@ -214,19 +190,14 @@ function ProductControlButton({
             aria-label={label}
             aria-pressed={pressed}
             onClick={onClick}
-            className={`
-                flex min-w-[66px] flex-col items-center justify-center gap-1
-                rounded-xl border px-3 py-2.5
-                shadow-[0_6px_18px_rgba(15,23,42,0.08)]
-                transition-colors
-                ${active
-                    ? "border-[#e01920] bg-[#e01920] text-white"
-                    : "border-gray-100 bg-white/95 text-gray-700 hover:bg-gray-50"
-                }
-            `}
+            className={getButtonClassName({
+                size: "compact",
+                active,
+                className: "min-w-[66px] flex-col gap-1 px-2.5 py-2",
+            })}
         >
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true" />
-            <span className="text-[11px] font-medium leading-none">{label}</span>
+            <Icon size={18} strokeWidth={2} aria-hidden="true" />
+            <span className="text-[11px] font-bold leading-none">{label}</span>
         </button>
     );
 }
@@ -244,6 +215,7 @@ export default function ShowroomOverlay() {
     const selectedAccessories = useConfigurationStore(
         (state) => state.selectedAccessories
     );
+    const resetConfiguration = useConfigurationStore((state) => state.resetConfiguration);
     const initializeConfiguration = useConfigurationStore(
         (state) => state.initializeConfiguration
     );
@@ -251,6 +223,7 @@ export default function ShowroomOverlay() {
         (state) => state.closeConfigurator
     );
     const isSummaryOpen = useConfigurationStore((state) => state.isSummaryOpen);
+    const editConfiguration = useConfigurationStore((state) => state.editConfiguration);
     const closeSummary = useConfigurationStore((state) => state.closeSummary);
 
     const {
@@ -327,12 +300,14 @@ export default function ShowroomOverlay() {
         setIsOverviewOpen(false);
         resetHotspots();
         closeSummary();
+        resetConfiguration();
         initializeConfiguration(product.id);
         enterProduct(product.id);
     }, [
         closeSummary,
         enterProduct,
         initializeConfiguration,
+        resetConfiguration,
         isTransitioning,
         product,
         resetHotspots,
@@ -377,7 +352,7 @@ export default function ShowroomOverlay() {
         >
             <header
                 className="
-                    pointer-events-auto absolute inset-x-0 top-0 z-30
+                    pointer-events-none absolute inset-x-0 top-0 z-30
                     flex items-center justify-between gap-4
                     px-5 py-5 md:px-12 md:py-6
                 "
@@ -385,7 +360,7 @@ export default function ShowroomOverlay() {
                 <Link
                     href={APP_CONFIG.routes.home}
                     className="
-                        select-none text-base font-bold
+                        pointer-events-auto select-none text-base font-bold
                         tracking-[-0.03em] text-[#24282e]
                         sm:text-lg md:text-[1.35rem]
                     "
@@ -393,13 +368,14 @@ export default function ShowroomOverlay() {
                     <BrandLogo />
                 </Link>
 
-                <Navigation />
+                <div className="pointer-events-auto">
+                    <Navigation />
+                </div>
             </header>
 
             {showOpeningView && (
                 isOverviewOpen && product ? (
                     <ProductOverview
-                        selectedAccessoryIds={currentAccessoryIds}
                         onConfigure={handleConfigurePrinter}
                         onBack={() => setIsOverviewOpen(false)}
                     />
@@ -413,28 +389,18 @@ export default function ShowroomOverlay() {
 
             {showProductView && (
                 <>
-                    <button
+                    <Button
                         data-overlay-enter
-                        type="button"
+                        icon={ArrowLeft}
+                        size="compact"
                         onClick={handleBackToCatalogue}
-                        className="
-                            pointer-events-auto absolute left-5 top-20 z-20
-                            flex items-center gap-2 rounded-full border
-                            border-gray-100 bg-white/95 px-4 py-2
-                            text-xs font-medium text-gray-700
-                            shadow-[0_6px_18px_rgba(15,23,42,0.08)]
-                            transition-colors hover:bg-gray-50 md:left-12
-                        "
+                        className="absolute left-5 top-20 z-30 max-w-[10.5rem] md:left-12"
                     >
-                        <ArrowLeft size={14} aria-hidden="true" />
                         Back to Catalogue
-                    </button>
+                    </Button>
 
                     {isSummaryOpen ? (
                         <div data-overlay-enter className="absolute left-5 top-32 z-20 md:left-12">
-                            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#d71920]">
-                                Review Configuration
-                            </p>
                             <div aria-hidden="true" className="mt-1.5 h-0.5 bg-[#d71920]" />
                         </div>
                     ) : (
@@ -512,6 +478,7 @@ export default function ShowroomOverlay() {
                 <ConfigurationSummary
                     key={product.id}
                     product={product}
+                    onEdit={editConfiguration}
                     onViewInAR={handleViewInAR}
                     isPreparingAR={isPreparingAR}
                 />
