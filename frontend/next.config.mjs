@@ -70,6 +70,7 @@ console.log("[Next.js] Backend Origin:", backendOrigin);
 
 const nextConfig = {
   cacheComponents: true,
+  partialPrefetching: true,
 
   // Allow configured Cloudflare development origins
   allowedDevOrigins,
