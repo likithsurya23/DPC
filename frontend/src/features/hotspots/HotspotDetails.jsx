@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight, Info, Video, X } from "lucide-react";
 
+import { getButtonClassName } from "@/components/ui/Button";
 import { HOTSPOTS } from "@/config/showroomConfig";
 import { useShowroomStore } from "@/stores/useShowroomStore";
 
@@ -23,8 +24,10 @@ export default function HotspotDetails() {
     if (index === -1) return null;
 
     const hotspot = HOTSPOTS[index];
-    const navigationButtonClass =
-        "rounded-lg border border-gray-200 p-2 text-gray-600 hover:bg-gray-100 disabled:opacity-30";
+    const navigationButtonClass = getButtonClassName({
+        size: "compact",
+        iconOnly: true,
+    });
 
     return (
         <aside
@@ -48,9 +51,9 @@ export default function HotspotDetails() {
                     type="button"
                     aria-label="Close feature details"
                     onClick={closeHotspot}
-                    className="rounded-lg p-2 text-gray-500 hover:bg-gray-100"
+                    className={navigationButtonClass}
                 >
-                    <X size={20} />
+                    <X size={18} aria-hidden="true" />
                 </button>
             </div>
 
