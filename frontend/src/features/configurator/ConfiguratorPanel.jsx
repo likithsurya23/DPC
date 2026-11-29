@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowRight, RotateCcw } from "lucide-react";
 
+import Button from "@/components/ui/Button";
 import { APP_CONFIG } from "@/config/appConfig";
 import { useConfiguration } from "@/hooks/useConfiguration";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
@@ -144,14 +145,16 @@ export default function ConfiguratorPanel({ product }) {
                     md:[transform:rotateY(-5deg)]
                 "
             >
-                <header className="px-4 pb-2 pt-3 md:px-5">
-                    <h2 className="text-xl font-bold tracking-tight text-slate-900">
-                        Configure Printer
-                    </h2>
-                    <div
-                        aria-hidden="true"
-                        className="mt-1 h-0.5 w-8 rounded-full bg-[#d71920]"
-                    />
+                <header className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3 md:px-5">
+                    <div>
+                        <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                            Configure Printer
+                        </h2>
+                        <div
+                            aria-hidden="true"
+                            className="mt-1 h-0.5 w-8 rounded-full bg-[#d71920]"
+                        />
+                    </div>
                 </header>
 
                 <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-3 pt-1 md:px-5">
@@ -173,6 +176,8 @@ export default function ConfiguratorPanel({ product }) {
                         selectedIds={selectedAccessoryIds}
                         onToggle={toggleAccessory}
                     />
+
+
                 </div>
 
                 <footer className="space-y-2 border-t border-white/80 px-4 pb-3 pt-2 md:px-5">
@@ -191,34 +196,40 @@ export default function ConfiguratorPanel({ product }) {
                         <AnimatedTotal total={total} />
                     </div>
 
-                    <button
-                        type="button"
+                    <Button
+                        icon={ArrowRight}
                         onClick={openSummary}
-                        className="
-                            flex min-h-10 w-full items-center justify-center
-                            gap-2 rounded-xl bg-gradient-to-b from-[#e01920]
-                            to-[#b7131b] px-3 text-sm font-semibold text-white
-                            shadow-[inset_0_1px_0_#ffffff55,0_3px_5px_#a2142855]
-                            hover:brightness-110
-                        "
+                        className="w-full"
                     >
                         Review Configuration
-                        <ArrowRight size={16} aria-hidden="true" />
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={resetConfiguration}
-                        disabled={accessoryCount === 0}
-                        className="
-                            mx-auto flex min-h-8 items-center justify-center
-                            gap-1.5 text-xs font-semibold text-[#b8131a]
-                            disabled:opacity-40
-                        "
-                    >
-                        <RotateCcw size={13} aria-hidden="true" />
-                        Reset selections
-                    </button>
+                    </Button>
+                    {accessoryCount > 0 && (
+                        <div className="flex justify-center">
+                            <button
+                                type="button"
+                                onClick={resetConfiguration}
+                                className="
+                                    group inline-flex min-h-10 items-center gap-1.5
+                                    rounded-md px-2 text-xs font-medium text-slate-600
+                                    hover:bg-red-50 hover:text-[#b8131a]
+                                    focus-visible:outline-2 focus-visible:outline-offset-2
+                                    focus-visible:outline-[#bd101c]
+                                "
+                            >
+                                <RotateCcw
+                                    size={14}
+                                    strokeWidth={1.8}
+                                    aria-hidden="true"
+                                    className="
+                                        text-[#b8131a]
+                                        motion-safe:transition-transform
+                                        motion-safe:group-hover:-rotate-45
+                                    "
+                                />
+                                Reset selections
+                            </button>
+                        </div>
+                    )}
                 </footer>
             </div>
         </aside>
