@@ -1,10 +1,15 @@
 "use client";
 
+import { useShowroomEntry } from "./ShowroomEntry";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Home, Box } from "lucide-react";
 
+import { getButtonClassName } from "@/components/ui/Button";
 import { APP_CONFIG } from "@/config/appConfig";
+import { useConfigurationStore } from "@/stores/useConfigurationStore";
+import { useProductStore } from "@/stores/useProductStore";
+import { useShowroomStore } from "@/stores/useShowroomStore";
 
 const navigationItems = [
     {
@@ -13,47 +18,80 @@ const navigationItems = [
         icon: Home,
     },
     {
-        label: "Showroom",
+        label: "Catalogue",
         href: APP_CONFIG.routes.showroom,
         icon: Box,
     },
 ];
 
+function resetToCatalogueState({ mountedInShowroom }) {
+    const configState = useConfigurationStore.getState();
+    const productState = useProductStore.getState();
+    const showroomState = useShowroomStore.getState();
+
+    configState.closeConfigurator();
+    configState.closeSummary();
+    productState.closeCatalogue();
+    showroomState.resetHotspots();
+
+    if (mountedInShowroom) {
+        showroomState.returnToShowroom();
+    } else {
+        useShowroomStore.setState({
+            mode: "showroom",
+            isTransitioning: false,
+            autoRotate: false,
+            cameraCommand: null,
+        });
+    }
+}
+
 export default function Navigation() {
+    const enterShowroom = useShowroomEntry();
     const pathname = usePathname();
 
     return (
         <nav
             aria-label="Main navigation"
-            className="
-                flex items-center gap-1
-                rounded-full border border-gray-100
-                bg-white p-1.5
-                shadow-[0_6px_24px_rgba(15,23,42,0.08)]
-            "
+            className="inline-flex items-center gap-2"
         >
             {navigationItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = pathname === item.href;
+                const isCatalogueLink = item.href === APP_CONFIG.routes.showroom;
+
+                function handleCatalogueClick(event) {
+                    if (!isCatalogueLink) return;
+
+                    if (pathname === APP_CONFIG.routes.home) {
+                        event.preventDefault();
+                        resetToCatalogueState({ mountedInShowroom: false });
+                        enterShowroom();
+                        return;
+                    }
+
+                    if (pathname === APP_CONFIG.routes.showroom) {
+                        event.preventDefault();
+                        resetToCatalogueState({ mountedInShowroom: true });
+                        return;
+                    }
+
+                    resetToCatalogueState({ mountedInShowroom: false });
+                }
 
                 return (
                     <Link
                         key={item.href}
                         href={item.href}
+                        onClick={isCatalogueLink ? handleCatalogueClick : undefined}
                         aria-current={isActive ? "page" : undefined}
-                        className={`
-                            flex items-center gap-2
-                            rounded-full px-3.5 py-2
-                            text-xs font-medium
-                            transition-colors
-                            md:px-4
-                            ${isActive
-                                ? "bg-[#e01920] text-white shadow-sm"
-                                : "text-gray-700 hover:bg-gray-100"
-                            }
-                        `}
+                        className={getButtonClassName({
+                            size: "compact",
+                            active: isActive,
+                            className: "min-h-9 px-3 sm:px-4",
+                        })}
                     >
-                        <Icon size={15} strokeWidth={2} />
+                        <Icon aria-hidden="true" size={15} strokeWidth={2.1} />
                         <span>{item.label}</span>
                     </Link>
                 );

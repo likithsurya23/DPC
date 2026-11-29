@@ -1,0 +1,261 @@
+"use client";
+
+import {
+    createContext,
+    useCallback,
+    useContext,
+    useEffect,
+    useRef,
+    useState,
+    useTransition,
+} from "react";
+import { Montserrat } from "next/font/google";
+import { useRouter } from "next/navigation";
+import { useProgress } from "@react-three/drei";
+
+import { APP_CONFIG } from "@/config/appConfig";
+
+const montserrat = Montserrat({
+    subsets: ["latin"],
+    weight: ["500", "600", "700", "800", "900"],
+    display: "swap",
+});
+
+const EntryContext = createContext(null);
+const MINIMUM_LOADING_MS = 3000;
+const FADE_OUT_MS = 450;
+
+export function useShowroomEntry() {
+    return useContext(EntryContext);
+}
+
+export default function ShowroomEntry({ children }) {
+    const router = useRouter();
+    const fadeTimerRef = useRef(null);
+    const unmountTimerRef = useRef(null);
+    const rafRef = useRef(null);
+
+    const [pending, startTransition] = useTransition();
+    const [entryActive, setEntryActive] = useState(false);
+    const [displayProgress, setDisplayProgress] = useState(0);
+    const [isFadingOut, setIsFadingOut] = useState(false);
+
+    const { active: threeActive, progress: threeProgress } = useProgress();
+    const liveThreeRef = useRef({ active: false, progress: 0, pending: false });
+
+    useEffect(() => {
+        liveThreeRef.current = {
+            active: threeActive,
+            progress: threeProgress,
+            pending,
+        };
+    }, [threeActive, threeProgress, pending]);
+
+    const clearTimers = useCallback(() => {
+        window.cancelAnimationFrame(rafRef.current);
+        window.clearTimeout(fadeTimerRef.current);
+        window.clearTimeout(unmountTimerRef.current);
+        rafRef.current = null;
+        fadeTimerRef.current = null;
+        unmountTimerRef.current = null;
+    }, []);
+
+    const finishEntry = useCallback(() => {
+        clearTimers();
+        setEntryActive(false);
+        setDisplayProgress(0);
+        setIsFadingOut(false);
+    }, [clearTimers]);
+
+    useEffect(() => {
+        if (!entryActive || isFadingOut) return;
+
+        const startTime = performance.now();
+        let currentProgress = 0;
+        let finishing = false;
+
+        const tick = (now) => {
+            const elapsed = now - startTime;
+            const timeProgress = Math.min(
+                100,
+                (elapsed / MINIMUM_LOADING_MS) * 100
+            );
+            const {
+                active: isThreeActive,
+                progress: rawThreeProgress,
+                pending: isPending,
+            } = liveThreeRef.current;
+
+            const minimumDone = elapsed >= MINIMUM_LOADING_MS;
+            const assetsReady = minimumDone && !isPending && !isThreeActive;
+
+            const rawTarget = isThreeActive
+                ? Math.min(timeProgress, Math.max(0, rawThreeProgress))
+                : timeProgress;
+
+            const target = assetsReady ? 100 : Math.min(99, rawTarget);
+
+            if (assetsReady && currentProgress >= 99.4) {
+                currentProgress = 100;
+            } else {
+                const eased =
+                    currentProgress + (target - currentProgress) * 0.16;
+                currentProgress = Math.min(
+                    100,
+                    Math.max(currentProgress, eased)
+                );
+            }
+
+            setDisplayProgress(currentProgress);
+
+            if (assetsReady && currentProgress >= 100) {
+                if (!finishing) {
+                    finishing = true;
+                    const reducedMotion = window.matchMedia(
+                        "(prefers-reduced-motion: reduce)"
+                    ).matches;
+
+                    if (reducedMotion) {
+                        fadeTimerRef.current = window.setTimeout(
+                            finishEntry,
+                            0
+                        );
+                    } else {
+                        fadeTimerRef.current = window.setTimeout(() => {
+                            setIsFadingOut(true);
+                            unmountTimerRef.current = window.setTimeout(
+                                finishEntry,
+                                FADE_OUT_MS
+                            );
+                        }, 120);
+                    }
+                }
+                return;
+            }
+
+            rafRef.current = window.requestAnimationFrame(tick);
+        };
+
+        rafRef.current = window.requestAnimationFrame(tick);
+
+        return () => {
+            window.cancelAnimationFrame(rafRef.current);
+            rafRef.current = null;
+        };
+    }, [entryActive, isFadingOut, finishEntry]);
+
+    useEffect(() => {
+        // Browser Back or Forward should dismiss an active loading screen.
+        window.addEventListener("popstate", finishEntry);
+
+        return () => {
+            window.removeEventListener("popstate", finishEntry);
+            clearTimers();
+        };
+    }, [finishEntry, clearTimers]);
+
+    const enter = useCallback(() => {
+        if (window.location.pathname !== APP_CONFIG.routes.home) return;
+        if (entryActive) return;
+
+        clearTimers();
+        setIsFadingOut(false);
+        setDisplayProgress(0);
+        setEntryActive(true);
+
+        startTransition(() => {
+            router.push(APP_CONFIG.routes.showroom);
+        });
+    }, [clearTimers, entryActive, router]);
+
+    return (
+        <EntryContext.Provider value={enter}>
+            <div
+                className="catalogue-entry-content"
+                inert={entryActive && !isFadingOut}
+            >
+                {children}
+            </div>
+
+            {entryActive && (
+                <ShowroomLoadingScreen
+                    progress={isFadingOut ? 100 : displayProgress}
+                    isFadingOut={isFadingOut}
+                />
+            )}
+        </EntryContext.Provider>
+    );
+}
+
+function ShowroomLoadingScreen({ progress, isFadingOut }) {
+    const clampedProgress = Math.min(100, Math.max(0, progress));
+    const roundedProgress = Math.round(clampedProgress);
+
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            aria-label="Loading virtual product catalogue"
+            aria-hidden={isFadingOut}
+            className={`
+                fixed inset-0 z-50 flex items-center justify-center
+                bg-[#ffffff] px-6 select-none
+                transition-opacity duration-[450ms] ease-out
+                motion-reduce:transition-none
+                ${isFadingOut ? "pointer-events-none opacity-0" : "opacity-100"}
+                ${montserrat.className}
+            `}
+        >
+            <div className="w-full max-w-[440px]">
+                <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:text-left">
+                    <div className="min-w-0 shrink-0">
+                        <div className="text-[28px] font-black leading-none tracking-[0.01em] text-[#d71920]">
+                            {APP_CONFIG.brand}
+                        </div>
+                        <p className="mt-1 whitespace-nowrap text-[10.5px] font-medium text-[#171717]">
+                            Software Development India Pvt Ltd
+                        </p>
+                    </div>
+
+                    <div
+                        aria-hidden="true"
+                        className="hidden h-9 w-[1px] shrink-0 bg-[#9ca3af] sm:block"
+                    />
+
+                    <div className="min-w-0 shrink-0">
+                        <p className="whitespace-nowrap text-[19px] font-extrabold leading-tight text-[#171717]">
+                            How we move you.
+                        </p>
+                        <p className="mt-1 flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#24282e] sm:justify-start">
+                            <span>CREATE</span>
+                            <svg
+                                width="6"
+                                height="7"
+                                viewBox="0 0 7 8"
+                                aria-hidden="true"
+                                className="shrink-0 fill-[#171717]"
+                            >
+                                <path d="M0 0.5L7 4L0 7.5V0.5Z" />
+                            </svg>
+                            <span>TRANSCEND, AUGMENT</span>
+                        </p>
+                    </div>
+                </div>
+
+                <div
+                    role="progressbar"
+                    aria-label="Loading progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={roundedProgress}
+                    className="mt-4 h-[6px] w-full overflow-hidden rounded-[2px] bg-[#171717]"
+                >
+                    <div
+                        className="h-full bg-[#d71920]"
+                        style={{ width: `${clampedProgress}%` }}
+                    />
+                </div>
+            </div>
+        </div>
+    );
+}
