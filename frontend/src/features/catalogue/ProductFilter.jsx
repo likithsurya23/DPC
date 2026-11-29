@@ -2,6 +2,7 @@
 
 import { Search, X } from "lucide-react";
 
+import { getButtonClassName } from "@/components/ui/Button";
 import { useProductStore } from "@/stores/useProductStore";
 
 export default function ProductFilter({
@@ -85,16 +86,10 @@ export default function ProductFilter({
                             selectedCategory ===
                             category
                         }
-                        className={`
-                            rounded-full px-3 py-2
-                            text-xs font-medium
-                            transition-colors
-                            ${selectedCategory ===
-                                category
-                                ? "bg-primary text-white"
-                                : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-                            }
-                        `}
+                        className={getButtonClassName({
+                            size: "compact",
+                            active: selectedCategory === category,
+                        })}
                     >
                         {category}
                     </button>

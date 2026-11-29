@@ -10,6 +10,7 @@ import {
 import ProductCard from "./ProductCard";
 import ProductFilter from "./ProductFilter";
 
+import Button, { getButtonClassName } from "@/components/ui/Button";
 import { useProducts } from "@/hooks/useProducts";
 import { useProductStore } from "@/stores/useProductStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
@@ -124,13 +125,12 @@ export default function ProductList() {
                     type="button"
                     aria-label="Close catalogue"
                     onClick={closeCatalogue}
-                    className="
-                        rounded-lg p-2
-                        text-gray-500
-                        hover:bg-gray-100
-                    "
+                    className={getButtonClassName({
+                        size: "compact",
+                        iconOnly: true,
+                    })}
                 >
-                    <X size={20} />
+                    <X size={18} aria-hidden="true" />
                 </button>
             </div>
 
@@ -198,17 +198,13 @@ export default function ProductList() {
                                     </p>
                                 </div>
 
-                                <button
-                                    type="button"
+                                <Button
+                                    size="compact"
                                     onClick={() => refetch()}
-                                    className="
-                                        mt-2 text-xs
-                                        font-semibold
-                                        text-amber-800
-                                    "
+                                    className="mt-2.5"
                                 >
                                     Retry
-                                </button>
+                                </Button>
                             </div>
                         )}
 
@@ -246,17 +242,13 @@ export default function ProductList() {
                                     or category.
                                 </p>
 
-                                <button
-                                    type="button"
+                                <Button
+                                    size="compact"
                                     onClick={resetFilters}
-                                    className="
-                                        mt-4 text-xs
-                                        font-semibold
-                                        text-primary
-                                    "
+                                    className="mt-4"
                                 >
                                     Reset Filters
-                                </button>
+                                </Button>
                             </div>
                         ) : (
                             filteredProducts.map(
