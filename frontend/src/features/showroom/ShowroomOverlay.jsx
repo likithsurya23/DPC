@@ -27,7 +27,12 @@ import ConfiguratorPanel from "@/features/configurator/ConfiguratorPanel";
 import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
 import { useProducts } from "@/hooks/useProducts";
-import { normalizeARConfiguration, prepareAR } from "@/services/arService";
+import { useConfiguration } from "@/hooks/useConfiguration";
+import {
+    normalizeARConfiguration,
+    prepareAR,
+    prepareClientAR,
+} from "@/services/arService";
 import { getSavedConfiguration } from "@/services/configurationService";
 import { useARLoaderStore } from "@/stores/useARLoaderStore";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
@@ -353,6 +358,10 @@ export default function ShowroomOverlay({ canvas = null }) {
     const product =
         products.find((item) => item.id === selectedProduct) || products[0];
 
+    const { selectedAccessoryModels: activeAccessoryModels } = useConfiguration(
+        product?.id
+    );
+
     const baseEstimate = calculateConfigurationEstimate(product, []);
     const basePriceText = formatPrice(
         baseEstimate.basePrice,
@@ -476,11 +485,37 @@ export default function ShowroomOverlay({ canvas = null }) {
         useARLoaderStore.getState().startPreparing();
 
         try {
-            const configuration = await prepareAR(
-                product.id,
-                currentAccessoryIds,
-                { signal: controller.signal }
-            );
+            let configuration = null;
+
+            if (APP_CONFIG.ar.clientSideExport) {
+                try {
+                    configuration = await prepareClientAR({
+                        product,
+                        accessories: activeAccessoryModels,
+                        accessoryIds: currentAccessoryIds,
+                        signal: controller.signal,
+                    });
+                } catch (clientExportError) {
+                    if (
+                        clientExportError?.name === "AbortError" ||
+                        controller.signal.aborted
+                    ) {
+                        throw clientExportError;
+                    }
+                    console.warn(
+                        "[AR] Client-side GLB export failed, falling back to backend:",
+                        clientExportError
+                    );
+                }
+            }
+
+            if (!configuration) {
+                configuration = await prepareAR(
+                    product.id,
+                    currentAccessoryIds,
+                    { signal: controller.signal }
+                );
+            }
 
             if (!configuration?.configurationId) {
                 throw new Error("Invalid AR configuration.");

@@ -298,6 +298,7 @@ export default function ModelViewer({
                 ar-placement="floor"
                 ar-scale="fixed"
                 camera-controls={true}
+                disable-zoom={true}
                 shadow-intensity="1"
                 touch-action="pan-y"
                 loading="eager"

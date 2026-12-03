@@ -28,7 +28,14 @@ import WebXRPlacement from "./WebXRPlacement";
 
 import { APP_CONFIG } from "@/config/appConfig";
 import { getARPageURL } from "@/config/apiConfig";
-import { getARConfiguration } from "@/services/arService";
+import { ACCESSORIES, SHOWROOM_CONFIG } from "@/config/showroomConfig";
+import {
+    getARConfiguration,
+    isClientARConfigurationId,
+    parseClientARConfigurationId,
+    prepareClientAR,
+} from "@/services/arService";
+import { useProducts } from "@/hooks/useProducts";
 import { useARSupport } from "@/hooks/useARSupport";
 import { useARLoaderStore } from "@/stores/useARLoaderStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
@@ -140,6 +147,8 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     const isTransitionLoaderActive =
         loaderActive && (!loaderTargetId || loaderTargetId === configurationId);
 
+    const { products } = useProducts();
+
     const {
         data: configuration,
         isPending,
@@ -148,7 +157,38 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
         refetch,
     } = useQuery({
         queryKey: ["ar-configuration", configurationId],
-        queryFn: ({ signal }) => getARConfiguration(configurationId, { signal }),
+        queryFn: async ({ signal }) => {
+            if (
+                APP_CONFIG.ar.clientSideExport &&
+                isClientARConfigurationId(configurationId)
+            ) {
+                const parsed = parseClientARConfigurationId(configurationId);
+                if (parsed) {
+                    const matchedProduct =
+                        products.find((item) => item.id === parsed.productId) ||
+                        SHOWROOM_CONFIG.product;
+                    const catalog =
+                        matchedProduct?.accessories?.length > 0
+                            ? matchedProduct.accessories
+                            : ACCESSORIES;
+                    const matchedAccessories = catalog.filter((item) =>
+                        parsed.accessoryIds.includes(item.id)
+                    );
+
+                    return prepareClientAR({
+                        product: matchedProduct,
+                        accessories: matchedAccessories,
+                        accessoryIds: parsed.accessoryIds,
+                        signal,
+                    });
+                }
+            }
+
+            return getARConfiguration(configurationId, { signal });
+        },
+        staleTime: isClientARConfigurationId(configurationId)
+            ? Infinity
+            : undefined,
         retry: 1,
     });
 
