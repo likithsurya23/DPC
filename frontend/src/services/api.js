@@ -51,10 +51,14 @@ export async function apiRequest(
 
         if (!response.ok) {
             let serverMessage = "";
+            let serverCode = null;
             try {
                 const payload = await response.json();
                 if (typeof payload?.message === "string") {
                     serverMessage = payload.message;
+                }
+                if (typeof payload?.code === "string") {
+                    serverCode = payload.code;
                 }
             } catch {
                 // Non-JSON error response
@@ -64,6 +68,7 @@ export async function apiRequest(
                 serverMessage || `API request failed (${response.status})`
             );
             error.status = response.status;
+            error.code = serverCode;
             error.url = url;
             throw error;
         }

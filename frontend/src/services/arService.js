@@ -29,7 +29,7 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
             }),
         });
 
-        if (!response?.data?.configurationId) {
+        if (!response?.data?.configurationId || !response?.data?.modelURL) {
             throw new Error("Backend returned an invalid AR configuration.");
         }
 
@@ -47,18 +47,54 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
     }
 }
 
+export async function createARSession(
+    configurationId,
+    { productId, accessoryIds = [], signal } = {}
+) {
+    const response = await apiRequest("/ar/session", {
+        method: "POST",
+        signal,
+        cache: "no-store",
+        headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache",
+        },
+        body: JSON.stringify({
+            configurationId,
+            productId,
+            accessoryIds,
+        }),
+    });
+
+    const session = response?.data;
+    if (!session?.token || !session?.expiresAt || !session?.modelURL) {
+        throw new Error("Backend returned an invalid AR QR session.");
+    }
+
+    return normalizeARConfiguration(session);
+}
+
 export async function getARConfiguration(
     configurationId,
     { signal } = {}
 ) {
     if (!configurationId) {
-        throw new Error("Missing AR configuration ID.");
+        const error = new Error("Invalid AR link");
+        error.status = 404;
+        error.code = "INVALID_AR_LINK";
+        throw error;
     }
 
     try {
         const response = await apiRequest(
             `/ar/${encodeURIComponent(configurationId)}`,
-            { signal }
+            {
+                signal,
+                cache: "no-store",
+                headers: {
+                    "Cache-Control": "no-cache",
+                },
+            }
         );
 
         const configuration = response?.data;

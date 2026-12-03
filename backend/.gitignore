@@ -9,6 +9,9 @@ node_modules/
 # Generated 3D assets
 assets/models/generated/
 
+# Local AR session store
+data/ar-sessions.json
+
 # Testing & coverage
 coverage/
 

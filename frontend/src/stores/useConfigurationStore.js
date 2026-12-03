@@ -10,6 +10,13 @@ export const useConfigurationStore = create((set) => ({
 
     selectedAccessories: [],
 
+    arNotice: "",
+
+    setARNotice: (message) =>
+        set({
+            arNotice: message || "",
+        }),
+
     // Initialize configuration
     initializeConfiguration: (productId) =>
         set((state) => {
@@ -17,6 +24,7 @@ export const useConfigurationStore = create((set) => ({
                 return {
                     isConfiguratorOpen: true,
                     isSummaryOpen: false,
+                    arNotice: "",
                 };
             }
 
@@ -25,6 +33,7 @@ export const useConfigurationStore = create((set) => ({
                 selectedAccessories: [],
                 isConfiguratorOpen: true,
                 isSummaryOpen: false,
+                arNotice: "",
             };
         }),
 
@@ -52,6 +61,7 @@ export const useConfigurationStore = create((set) => ({
         set({
             isSummaryOpen: false,
             isConfiguratorOpen: true,
+            arNotice: "",
         }),
 
     // Select or deselect accessories using backend-provided compatibility rules
@@ -134,5 +144,6 @@ export const useConfigurationStore = create((set) => ({
             selectedAccessories: [],
             isConfiguratorOpen: false,
             isSummaryOpen: false,
+            arNotice: "",
         }),
 }));

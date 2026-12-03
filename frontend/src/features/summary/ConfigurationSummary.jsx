@@ -531,7 +531,7 @@ export default function ConfigurationSummary({
                             className="space-y-2 rounded-lg bg-red-50 p-3 text-xs text-red-700"
                         >
                             <p>{arError || error}</p>
-                            {arError && (
+                            {arError && arError !== "This QR code has expired" && (
                                 <button
                                     type="button"
                                     onClick={onViewInAR}

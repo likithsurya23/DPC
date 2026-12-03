@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useGLTF } from "@react-three/drei";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
@@ -28,7 +28,7 @@ import WebXRPlacement from "./WebXRPlacement";
 
 import { APP_CONFIG } from "@/config/appConfig";
 import { getARPageURL } from "@/config/apiConfig";
-import { getARConfiguration } from "@/services/arService";
+import { createARSession, getARConfiguration } from "@/services/arService";
 import { useARSupport } from "@/hooks/useARSupport";
 import { useARLoaderStore } from "@/stores/useARLoaderStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
@@ -105,8 +105,40 @@ function PhonePreview({
     );
 }
 
+function getLocalDeviceConfiguration() {
+    const currentConfigState = useConfigurationStore.getState();
+    if (currentConfigState.productId) {
+        return {
+            productId: currentConfigState.productId,
+            accessoryIds: currentConfigState.selectedAccessories || [],
+        };
+    }
+
+    if (typeof window !== "undefined") {
+        try {
+            const raw = window.sessionStorage.getItem("dpc:active-ar-config");
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (typeof parsed?.productId === "string" && parsed.productId) {
+                    return {
+                        productId: parsed.productId,
+                        accessoryIds: Array.isArray(parsed.accessoryIds)
+                            ? parsed.accessoryIds
+                            : [],
+                    };
+                }
+            }
+        } catch {
+            // Ignore storage unavailability
+        }
+    }
+
+    return null;
+}
+
 export default function ARViewer({ configurationId, configuredAppUrl = "", fontClassName = "" }) {
     const router = useRouter();
+    const queryClient = useQueryClient();
     const containerRef = useRef(null);
     const qrSheetRef = useRef(null);
     const qrBackdropRef = useRef(null);
@@ -114,6 +146,8 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     const [showMobileQR, setShowMobileQR] = useState(false);
     const [previewError, setPreviewError] = useState("");
     const [previewRetryKey, setPreviewRetryKey] = useState(0);
+    const [qrExpired, setQrExpired] = useState(false);
+    const openedPreviewRef = useRef(false);
 
     useEffect(() => {
         if (!showMobileQR) return;
@@ -140,23 +174,167 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     const isTransitionLoaderActive =
         loaderActive && (!loaderTargetId || loaderTargetId === configurationId);
 
-    const {
-        data: configuration,
-        isPending,
-        isError,
-        error,
-        refetch,
-    } = useQuery({
-        queryKey: ["ar-configuration", configurationId],
-        queryFn: ({ signal }) => getARConfiguration(configurationId, { signal }),
-        retry: 1,
+    const normalizedToken =
+        typeof configurationId === "string" ? configurationId.trim() : "";
+
+    const [pendingPreparedConfig] = useState(() => {
+        const prepared = useARLoaderStore.getState().preparedConfig;
+        return prepared?.configurationId &&
+            prepared.configurationId === normalizedToken
+            ? prepared
+            : null;
     });
+    const [issuedSession, setIssuedSession] = useState(null);
+    const [sessionError, setSessionError] = useState(null);
 
     useEffect(() => {
-        if (isError && isTransitionLoaderActive) {
+        if (!pendingPreparedConfig) return;
+
+        let cancelled = false;
+        const controller = new AbortController();
+
+        createARSession(pendingPreparedConfig.configurationId, {
+            productId: pendingPreparedConfig.productId,
+            accessoryIds: pendingPreparedConfig.accessoryIds || [],
+            signal: controller.signal,
+        })
+            .then((session) => {
+                if (cancelled) return;
+                setIssuedSession(session);
+                setSessionError(null);
+
+                if (typeof window !== "undefined" && session?.token) {
+                    window.history.replaceState(
+                        null,
+                        "",
+                        `${APP_CONFIG.routes.ar}/${encodeURIComponent(session.token)}`
+                    );
+                }
+
+                dismissARLoader();
+            })
+            .catch((err) => {
+                if (cancelled || err?.name === "AbortError" || controller.signal.aborted) {
+                    return;
+                }
+                setSessionError(err);
+                dismissARLoader();
+            });
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
+    }, [dismissARLoader, pendingPreparedConfig]);
+
+    const {
+        data: queriedConfiguration,
+        isPending: isQueryPending,
+        isError: isQueryError,
+        error: queryError,
+        refetch,
+    } = useQuery({
+        queryKey: ["ar-configuration", normalizedToken],
+        queryFn: ({ signal }) => getARConfiguration(normalizedToken, { signal }),
+        enabled: Boolean(normalizedToken) && !pendingPreparedConfig,
+        staleTime: 0,
+        gcTime: 0,
+        refetchOnMount: "always",
+        refetchOnWindowFocus: false,
+        retry: false,
+    });
+
+    const configuration = issuedSession || queriedConfiguration;
+    const isPending = pendingPreparedConfig
+        ? !issuedSession && !sessionError
+        : isQueryPending;
+    const isError = Boolean(sessionError) || isQueryError;
+    const error = sessionError || queryError;
+    const activeToken = issuedSession?.token || normalizedToken;
+
+    useEffect(() => {
+        if (configuration?.modelURL) {
+            openedPreviewRef.current = true;
+        }
+    }, [configuration?.modelURL]);
+
+    const restoreToSummary = useCallback(
+        ({ notice = "", targetConfig = null, replace = false } = {}) => {
+            const localConfig = targetConfig || getLocalDeviceConfiguration();
+            const targetProductId =
+                localConfig?.productId || APP_CONFIG.defaultProductId;
+            const targetAccessories = Array.isArray(localConfig?.accessoryIds)
+                ? localConfig.accessoryIds
+                : [];
+
+            useShowroomStore.setState({
+                mode: "product",
+                selectedProduct: targetProductId,
+                isTransitioning: false,
+                autoRotate: false,
+                cameraCommand: null,
+            });
+
+            useConfigurationStore.setState({
+                productId: targetProductId,
+                selectedAccessories: targetAccessories,
+                isConfiguratorOpen: false,
+                isSummaryOpen: true,
+                arNotice: notice,
+            });
+
+            if (replace) {
+                router.replace(APP_CONFIG.routes.showroom);
+            } else {
+                router.push(APP_CONFIG.routes.showroom);
+            }
+        },
+        [router]
+    );
+
+    const isExpiredError =
+        isError && (error?.status === 410 || error?.code === "QR_EXPIRED");
+    const isInvalidLinkError =
+        !normalizedToken ||
+        (isError && (error?.status === 404 || error?.code === "INVALID_AR_LINK"));
+
+    // On expiry response, return to configuration ONLY if this device already has local access.
+    useEffect(() => {
+        if (!isExpiredError || openedPreviewRef.current) return;
+
+        const localConfig = getLocalDeviceConfiguration();
+        if (localConfig) {
+            restoreToSummary({
+                notice: "This QR code has expired",
+                targetConfig: localConfig,
+                replace: true,
+            });
+        }
+    }, [isExpiredError, restoreToSummary]);
+
+    useEffect(() => {
+        if ((isError || !normalizedToken) && isTransitionLoaderActive) {
             dismissARLoader();
         }
-    }, [dismissARLoader, isError, isTransitionLoaderActive]);
+    }, [dismissARLoader, isError, isTransitionLoaderActive, normalizedToken]);
+
+    const handleQRExpire = useCallback(() => {
+        setQrExpired(true);
+        queryClient.removeQueries({
+            queryKey: ["ar-configuration", activeToken],
+        });
+
+        restoreToSummary({
+            notice: "This QR code has expired",
+            targetConfig: configuration?.productId
+                ? {
+                    productId: configuration.productId,
+                    accessoryIds: configuration.accessoryIds || [],
+                }
+                : null,
+            replace: true,
+        });
+    }, [activeToken, configuration, queryClient, restoreToSummary]);
 
     const handlePreviewLoaded = useCallback(() => {
         setPreviewError("");
@@ -180,33 +358,23 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
         if (modelURL) {
             useGLTF.clear(modelURL);
         }
-        useARLoaderStore.getState().startPreviewLoading(configurationId);
+        useARLoaderStore.getState().startPreviewLoading(activeToken);
         setPreviewRetryKey((value) => value + 1);
-    }, [configurationId, modelURL]);
+    }, [activeToken, modelURL]);
 
-    const pageURL = getARPageURL(configurationId, configuredAppUrl);
+    const pageURL = getARPageURL(activeToken, configuredAppUrl);
 
     const handleBackToReview = useCallback(() => {
-        const targetProductId =
-            configuration?.productId || APP_CONFIG.defaultProductId;
-        const currentConfigState = useConfigurationStore.getState();
-
-        useShowroomStore.setState({
-            mode: "product",
-            selectedProduct: targetProductId,
-            isTransitioning: false,
-            autoRotate: false,
-            cameraCommand: null,
+        restoreToSummary({
+            notice: qrExpired || isExpiredError ? "This QR code has expired" : "",
+            targetConfig: configuration?.productId
+                ? {
+                    productId: configuration.productId,
+                    accessoryIds: configuration.accessoryIds || [],
+                }
+                : null,
         });
-
-        useConfigurationStore.setState({
-            productId: currentConfigState.productId || targetProductId,
-            isConfiguratorOpen: false,
-            isSummaryOpen: true,
-        });
-
-        router.push(APP_CONFIG.routes.showroom);
-    }, [configuration?.productId, router]);
+    }, [configuration, isExpiredError, qrExpired, restoreToSummary]);
 
     useGSAP(
         () => {
@@ -289,11 +457,10 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     return (
         <main
             ref={containerRef}
-            className={`relative flex w-full flex-col bg-[#f3f4f6] ${
-                device.isMobile
+            className={`relative flex w-full flex-col bg-[#f3f4f6] ${device.isMobile
                     ? "h-dvh overflow-hidden"
                     : "h-dvh overflow-hidden md:h-auto md:min-h-dvh md:overflow-x-clip md:overflow-y-visible"
-            } ${fontClassName}`}
+                } ${fontClassName}`}
         >
             {device.isReady && !device.isMobile && (
                 <div
@@ -330,18 +497,38 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                 </div>
             </header>
 
-            <div className="relative z-30 shrink-0 px-3 pt-0.5 md:px-12 md:pt-1">
-                <Button
-                    data-ar-anim="back"
-                    icon={ArrowLeft}
-                    size="compact"
-                    onClick={handleBackToReview}
-                >
-                    Back
-                </Button>
-            </div>
+            {!isInvalidLinkError && !isExpiredError && (
+                <div className="relative z-30 px-3 pt-1 sm:px-5 md:px-12">
+                    <Button
+                        data-ar-anim="back"
+                        icon={ArrowLeft}
+                        size="compact"
+                        onClick={handleBackToReview}
+                    >
+                        Back
+                    </Button>
+                </div>
+            )}
 
-            {isPending ? (
+            {isInvalidLinkError ? (
+                <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+                    <h2 className="text-xl font-bold text-[#152336]">
+                        Invalid AR link
+                    </h2>
+                    <p className="max-w-sm text-sm text-gray-500">
+                        This AR link is missing, altered, or no longer recognized.
+                    </p>
+                </div>
+            ) : isExpiredError ? (
+                <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+                    <h2 className="text-xl font-bold text-[#152336]">
+                        This QR code has expired
+                    </h2>
+                    <p className="max-w-sm text-sm text-gray-500">
+                        This QR code session was valid for 3 minutes and has expired.
+                    </p>
+                </div>
+            ) : isPending ? (
                 isTransitionLoaderActive ? null : (
                     <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-4 py-12">
                         <LoaderCircle size={36} className="animate-spin text-[#d71920]" />
@@ -448,30 +635,13 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                                     : configuration.productName}
                             </p>
                         </div>
-
-                        <div className="order-3 w-full max-w-[360px] shrink-0 md:hidden">
-                            <button
-                                type="button"
-                                onClick={() => setShowMobileQR((prev) => !prev)}
-                                aria-expanded={showMobileQR}
-                                aria-controls="mobile-qr-bottom-sheet"
-                                className="
-                                    flex min-h-[32px] w-full items-center justify-center gap-1.5
-                                    rounded-full border border-[#d71920]/70 bg-white/90
-                                    px-4 py-1 text-[11px] font-bold text-slate-900 shadow-xs
-                                    transition-colors hover:bg-red-50
-                                    focus-visible:outline-2 focus-visible:outline-[#d71920]
-                                "
-                            >
-                                <QrCode size={13} className="text-[#d71920]" aria-hidden="true" />
-                                <span>{showMobileQR ? "Hide QR Code" : "Show QR Code"}</span>
-                                <ChevronUp size={13} className="text-slate-700" aria-hidden="true" />
-                            </button>
-                        </div>
-
-                        <div className="hidden md:block">
-                            <ARQRCode url={pageURL} />
-                        </div>
+                        {!qrExpired && (
+                            <ARQRCode
+                                url={pageURL}
+                                expiresAt={configuration.expiresAt}
+                                onExpire={handleQRExpire}
+                            />
+                        )}
                     </section>
                     <div data-ar-anim className="order-2 flex min-h-0 w-full flex-1 items-center justify-center px-1 py-0.5 md:order-none md:block md:flex-none md:p-0">
                         <PhonePreview

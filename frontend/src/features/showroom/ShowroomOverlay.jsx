@@ -331,6 +331,8 @@ export default function ShowroomOverlay({ canvas = null }) {
         (state) => state.closeConfigurator
     );
     const isSummaryOpen = useConfigurationStore((state) => state.isSummaryOpen);
+    const arNotice = useConfigurationStore((state) => state.arNotice);
+    const setARNotice = useConfigurationStore((state) => state.setARNotice);
     const editConfiguration = useConfigurationStore((state) => state.editConfiguration);
     const closeSummary = useConfigurationStore((state) => state.closeSummary);
 
@@ -444,6 +446,7 @@ export default function ShowroomOverlay({ canvas = null }) {
 
     function handleBackToCatalogue() {
         setArError("");
+        setARNotice("");
         closeConfigurator();
         closeSummary();
         resetHotspots();
@@ -455,9 +458,9 @@ export default function ShowroomOverlay({ canvas = null }) {
 
     const handleEditFromSummary = useCallback(() => {
         setArError("");
-        setSummarySheetState("partial");
+        setARNotice("");
         editConfiguration();
-    }, [editConfiguration]);
+    }, [editConfiguration, setARNotice]);
 
     async function handleViewInAR() {
         if (
@@ -472,6 +475,7 @@ export default function ShowroomOverlay({ canvas = null }) {
         prepareAbortRef.current = controller;
 
         setArError("");
+        setARNotice("");
         setIsPreparingAR(true);
         useARLoaderStore.getState().startPreparing();
 
@@ -482,7 +486,7 @@ export default function ShowroomOverlay({ canvas = null }) {
                 { signal: controller.signal }
             );
 
-            if (!configuration?.configurationId) {
+            if (!configuration?.configurationId || !configuration?.modelURL) {
                 throw new Error("Invalid AR configuration.");
             }
 
@@ -490,17 +494,23 @@ export default function ShowroomOverlay({ canvas = null }) {
                 return;
             }
 
-            const normalized = normalizeARConfiguration(configuration);
-            if (normalized?.modelURL) {
-                queryClient.setQueryData(
-                    ["ar-configuration", configuration.configurationId],
-                    normalized
+            try {
+                window.sessionStorage.setItem(
+                    "dpc:active-ar-config",
+                    JSON.stringify({
+                        productId: product.id,
+                        accessoryIds: currentAccessoryIds,
+                    })
                 );
+            } catch {
+                // Ignore storage unavailability
             }
+
+            const normalized = normalizeARConfiguration(configuration);
 
             useARLoaderStore
                 .getState()
-                .startPreviewLoading(configuration.configurationId);
+                .startPreviewLoading(configuration.configurationId, normalized);
 
             router.push(`/ar/${configuration.configurationId}`);
         } catch (error) {
@@ -692,13 +702,7 @@ export default function ShowroomOverlay({ canvas = null }) {
                         onEdit={handleEditFromSummary}
                         onViewInAR={handleViewInAR}
                         isPreparingAR={isPreparingAR}
-                        arError={arError}
-                        sheetState={summarySheetState}
-                        onCycleSheetState={() =>
-                            setSummarySheetState(
-                                (prev) => NEXT_SHEET_STATE[prev]
-                            )
-                        }
+                        arError={arError || arNotice}
                     />
                 )}
             </div>

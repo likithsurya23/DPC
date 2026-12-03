@@ -1,32 +1,59 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { ExternalLink } from "lucide-react";
+import { Clock, ExternalLink } from "lucide-react";
 
 import { getButtonClassName } from "@/components/ui/Button";
 import { isLoopbackURL } from "@/config/apiConfig";
 
-export default function ARQRCode({ url, compact = false }) {
-    if (compact) {
-        return (
-            <div className="flex w-full flex-col items-center">
-                <div className="rounded-2xl bg-white p-3 shadow-[0_6px_22px_rgba(15,23,42,0.1)]">
-                    <QRCodeSVG
-                        title="Open this printer configuration in AR"
-                        value={url}
-                        size={168}
-                        level="M"
-                        marginSize={2}
-                    />
-                </div>
+function getRemainingSeconds(expiresAt) {
+    if (!expiresAt) return 0;
+    const ms = new Date(expiresAt).getTime() - Date.now();
+    return Math.max(0, Math.ceil(ms / 1000));
+}
 
-                {isLoopbackURL(url) && (
-                    <p className="mt-3 w-full rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] leading-snug text-amber-800">
-                        Configure a mobile-accessible application URL before scanning this QR code.
-                    </p>
-                )}
-            </div>
-        );
+function formatCountdown(totalSeconds) {
+    const minutes = Math.floor(totalSeconds / 60);
+    const seconds = totalSeconds % 60;
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+export default function ARQRCode({ url, expiresAt, onExpire }) {
+    const [remainingSeconds, setRemainingSeconds] = useState(() =>
+        getRemainingSeconds(expiresAt)
+    );
+    const expiredCalledRef = useRef(false);
+    const onExpireRef = useRef(onExpire);
+
+    useEffect(() => {
+        onExpireRef.current = onExpire;
+    }, [onExpire]);
+
+    useEffect(() => {
+        expiredCalledRef.current = false;
+
+        const tick = () => {
+            const next = getRemainingSeconds(expiresAt);
+            setRemainingSeconds(next);
+
+            if (next <= 0 && !expiredCalledRef.current) {
+                expiredCalledRef.current = true;
+                onExpireRef.current?.();
+            }
+        };
+
+        const frame = requestAnimationFrame(tick);
+        const intervalId = window.setInterval(tick, 1000);
+
+        return () => {
+            cancelAnimationFrame(frame);
+            window.clearInterval(intervalId);
+        };
+    }, [expiresAt]);
+
+    if (remainingSeconds <= 0) {
+        return null;
     }
 
     return (
@@ -52,8 +79,17 @@ export default function ARQRCode({ url, compact = false }) {
             <div aria-hidden="true" className="h-10 w-[14%] bg-linear-to-r from-[#646772] via-[#c5c7cf] to-[#797d87]" />
             <div aria-hidden="true" className="h-3 w-[53%] rounded-[50%_50%_24%_24%] border border-[#82848d] bg-linear-to-b from-[#c6c8d0] to-[#70747f] shadow-[0_8px_13px_#1b22394d]" />
 
+            <p
+                role="timer"
+                aria-live="off"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/90 px-3.5 py-1 text-xs font-semibold tabular-nums text-[#152336] shadow-xs"
+            >
+                <Clock size={13} className="text-[#d71920]" aria-hidden="true" />
+                <span>Expires in {formatCountdown(remainingSeconds)}</span>
+            </p>
+
             {isLoopbackURL(url) && (
-                <p className="mt-4 max-w-sm rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-800">
+                <p className="mt-3 max-w-sm rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-800">
                     Configure a mobile-accessible application URL before scanning this QR code.
                 </p>
             )}
@@ -63,7 +99,7 @@ export default function ARQRCode({ url, compact = false }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className={getButtonClassName({
-                    className: "mt-5 w-full max-w-[320px] text-sm sm:mt-6 sm:w-[90%] sm:max-w-none sm:text-base",
+                    className: "mt-4 w-full max-w-[320px] text-sm sm:mt-5 sm:w-[90%] sm:max-w-none sm:text-base",
                 })}
             >
                 <ExternalLink size={17} aria-hidden="true" />
