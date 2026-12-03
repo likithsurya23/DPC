@@ -186,6 +186,7 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     });
     const [issuedSession, setIssuedSession] = useState(null);
     const [sessionError, setSessionError] = useState(null);
+    const [sessionAttempt, setSessionAttempt] = useState(0);
 
     useEffect(() => {
         if (!pendingPreparedConfig) return;
@@ -225,7 +226,7 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
             cancelled = true;
             controller.abort();
         };
-    }, [dismissARLoader, pendingPreparedConfig]);
+    }, [dismissARLoader, pendingPreparedConfig, sessionAttempt]);
 
     const {
         data: queriedConfiguration,
@@ -352,6 +353,15 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     );
 
     const modelURL = configuration?.modelURL;
+
+    const handleRetrySession = useCallback(() => {
+        if (pendingPreparedConfig) {
+            setSessionError(null);
+            setSessionAttempt((value) => value + 1);
+            return;
+        }
+        refetch();
+    }, [pendingPreparedConfig, refetch]);
 
     const handleRetryPreview = useCallback(() => {
         setPreviewError("");
@@ -684,8 +694,8 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                 aria-label="Scan QR Code"
                 aria-hidden={!showMobileQR}
                 className={`
-                    fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-[460px]
-                    rounded-t-[24px] border border-white bg-white
+                    fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[85dvh] w-full max-w-[460px]
+                    overflow-y-auto rounded-t-[24px] border border-white bg-white
                     px-4 pb-4 pt-2 opacity-0
                     shadow-[0_-12px_36px_rgba(15,23,42,0.24)]
                     ${device.isMobile ? "" : "md:hidden"}
@@ -721,7 +731,52 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                     </button>
                 </div>
 
-                <ARQRCode url={pageURL} compact />
+                {isPending ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                        <LoaderCircle size={28} className="animate-spin text-[#d71920]" aria-hidden="true" />
+                        <p className="text-xs font-medium text-slate-600">
+                            Creating QR session…
+                        </p>
+                    </div>
+                ) : isExpiredError || qrExpired ? (
+                    <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
+                        <p className="text-sm font-bold text-[#152336]">
+                            This QR code has expired
+                        </p>
+                        <p className="text-xs text-slate-500">
+                            This QR code session was valid for 3 minutes and has expired.
+                        </p>
+                    </div>
+                ) : isInvalidLinkError ? (
+                    <div className="flex flex-col items-center justify-center gap-2 py-6 text-center">
+                        <p className="text-sm font-bold text-[#152336]">
+                            Invalid AR link
+                        </p>
+                        <p className="text-xs text-slate-500">
+                            This AR link is missing, altered, or no longer recognized.
+                        </p>
+                    </div>
+                ) : isError || !configuration?.expiresAt ? (
+                    <div className="flex flex-col items-center justify-center gap-3 py-6 text-center">
+                        <p role="alert" className="text-xs font-medium text-red-700">
+                            {error?.message || "Unable to create AR QR session."}
+                        </p>
+                        <Button
+                            icon={RotateCcw}
+                            size="compact"
+                            onClick={handleRetrySession}
+                        >
+                            Retry
+                        </Button>
+                    </div>
+                ) : (
+                    <ARQRCode
+                        url={pageURL}
+                        expiresAt={configuration.expiresAt}
+                        onExpire={handleQRExpire}
+                        compact
+                    />
+                )}
             </section>
         </main>
     );
