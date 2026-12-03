@@ -39,12 +39,12 @@ export default function AccessoryItem({
                         checked={selected}
                         disabled={disabled}
                         onChange={() => onToggle(accessory.id)}
-                        className="h-4 w-4 shrink-0 accent-[#d71920]"
+                        className="h-4 w-4 shrink-0 accent-[#d71920] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920]"
                     />
 
                     <AccessoryThumbnail accessoryId={accessory.id} />
 
-                    <span className="text-sm font-semibold leading-tight text-slate-900">
+                    <span className="min-w-0 break-words text-sm font-semibold leading-tight text-slate-900">
                         {accessory.name}
                     </span>
                 </label>
@@ -56,8 +56,9 @@ export default function AccessoryItem({
                     aria-controls={descriptionId}
                     onClick={() => setShowInfo((value) => !value)}
                     className={`
-                        flex h-8 w-8 shrink-0 items-center justify-center
+                        flex h-10 w-10 shrink-0 items-center justify-center
                         rounded-full transition-colors hover:bg-white
+                        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920]
                         ${showInfo ? "text-[#d71920]" : "text-slate-500"}
                     `}
                 >

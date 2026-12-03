@@ -11,15 +11,17 @@ export default function ARQRCode({ url }) {
         <div className="flex w-full flex-col items-center">
             <div className="relative w-full rounded-xl border border-[#4d4e53] bg-linear-to-b from-[#383940] to-[#141519] p-2.5 shadow-[0_10px_22px_-12px_#111827aa,inset_0_1px_2px_#ffffff70]">
                 <span aria-hidden="true" className="absolute left-1/2 top-[3px] size-1 -translate-x-1/2 rounded-full bg-black" />
-                <div className="flex aspect-[1.62] flex-col items-center justify-center gap-1 overflow-hidden bg-white px-4 py-3">
-                    <QRCodeSVG
-                        title="Open this printer configuration in AR"
-                        value={url}
-                        size={236}
-                        level="M"
-                        marginSize={4}
-                        className="min-h-0 w-auto max-w-full"
-                    />
+                <div className="flex min-h-[205px] flex-col items-center justify-center gap-2 overflow-hidden bg-white px-4 py-3 sm:aspect-[1.62] sm:min-h-0">
+                    <div className="flex min-h-0 w-full flex-1 items-center justify-center">
+                        <QRCodeSVG
+                            title="Open this printer configuration in AR"
+                            value={url}
+                            size={236}
+                            level="M"
+                            marginSize={4}
+                            className="h-auto max-h-[168px] w-auto max-w-full sm:max-h-full"
+                        />
+                    </div>
                     <p className="shrink-0 text-center text-sm font-medium text-[#101c30]">
                         Scan with your phone
                     </p>
@@ -39,7 +41,7 @@ export default function ARQRCode({ url }) {
                 target="_blank"
                 rel="noopener noreferrer"
                 className={getButtonClassName({
-                    className: "mt-6 w-[90%] text-base",
+                    className: "mt-5 w-full max-w-[320px] text-sm sm:mt-6 sm:w-[90%] sm:max-w-none sm:text-base",
                 })}
             >
                 <ExternalLink size={17} aria-hidden="true" />

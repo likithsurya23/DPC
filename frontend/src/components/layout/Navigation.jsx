@@ -53,7 +53,7 @@ export default function Navigation() {
     return (
         <nav
             aria-label="Main navigation"
-            className="inline-flex items-center gap-2"
+            className="inline-flex shrink-0 items-center gap-1.5 sm:gap-2"
         >
             {navigationItems.map((item) => {
                 const Icon = item.icon;
@@ -88,10 +88,10 @@ export default function Navigation() {
                         className={getButtonClassName({
                             size: "compact",
                             active: isActive,
-                            className: "min-h-9 px-3 sm:px-4",
+                            className: "min-h-10 px-2.5 text-xs sm:min-h-9 sm:px-4",
                         })}
                     >
-                        <Icon aria-hidden="true" size={15} strokeWidth={2.1} />
+                        <Icon aria-hidden="true" size={14} strokeWidth={2.1} />
                         <span>{item.label}</span>
                     </Link>
                 );

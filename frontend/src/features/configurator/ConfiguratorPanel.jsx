@@ -107,19 +107,17 @@ export default function ConfiguratorPanel({ product }) {
             ref={panelRef}
             aria-label="Product configuration"
             className="
-                pointer-events-auto absolute inset-x-4 bottom-3 z-30
-                flex max-h-[58dvh] flex-col [perspective:1000px]
-                md:inset-x-auto md:bottom-6 md:right-8 md:top-24
-                md:max-h-none md:w-[390px] lg:right-12 lg:w-[430px]
+                showroom-floating-panel showroom-floating-panel--right
+                pointer-events-auto z-30 flex flex-col [perspective:1000px]
             "
         >
             <div
                 className="
+                    showroom-panel-card-tilt
                     flex min-h-0 flex-1 flex-col overflow-hidden rounded-[22px]
                     border border-white bg-gradient-to-br from-white
                     via-[#f8f8fa] to-[#e8e9ef]
                     shadow-[inset_0_0_0_2px_#fff9,1px_2px_0_#e01920,3px_5px_0_#a0a2ab,0_16px_28px_#151a3050]
-                    md:[transform:rotateY(-5deg)]
                 "
             >
                 <header className="flex shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-3 md:px-5">

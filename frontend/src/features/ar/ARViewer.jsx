@@ -59,7 +59,7 @@ function PhonePreview({
     return (
         <section
             aria-label="Configured printer preview"
-            className="relative isolate mx-auto aspect-[0.52] w-full max-w-[340px] overflow-hidden rounded-[3rem] border-[8px] border-[#151619] bg-[#e4e6eb] shadow-[0_0_0_2px_#777982,0_0_0_4px_#27282b,0_26px_30px_-18px_#252c43aa]"
+            className="relative isolate mx-auto aspect-[0.52] w-full max-w-[270px] overflow-hidden rounded-[2.6rem] border-[8px] border-[#151619] bg-[#e4e6eb] shadow-[0_0_0_2px_#777982,0_0_0_4px_#27282b,0_26px_30px_-18px_#252c43aa] sm:max-w-[320px] sm:rounded-[3rem] md:max-w-[340px]"
         >
             <div aria-hidden="true" className="pointer-events-none absolute left-1/2 top-3 z-20 h-5 w-26 -translate-x-1/2 rounded-full bg-[#151619]" />
             <div className="absolute inset-0">
@@ -197,12 +197,12 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
     return (
         <main
             ref={containerRef}
-            className={`relative min-h-dvh w-full overflow-hidden bg-[#f3f4f6] ${fontClassName}`}
+            className={`relative flex min-h-dvh w-full flex-col overflow-x-clip bg-[#f3f4f6] ${fontClassName}`}
         >
             {device.isReady && !device.isMobile && (
                 <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-linear-to-b from-[#dedfe2] via-[#e4e4e6] to-[#efeff1]"
+                    className="pointer-events-none fixed inset-0 bg-linear-to-b from-[#dedfe2] via-[#e4e4e6] to-[#efeff1]"
                 >
                     <DynamicARShowroomBackground />
                 </div>
@@ -212,40 +212,42 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
             <header
                 data-ar-anim="header"
                 className="
-                    pointer-events-none absolute inset-x-0 top-0 z-30
-                    flex items-center justify-between gap-4
-                    px-5 py-5 md:px-12 md:py-6
+                    relative z-30
+                    flex items-center justify-between gap-2
+                    px-3 py-3 sm:gap-4 sm:px-5 sm:py-5 md:px-12 md:py-6
                 "
             >
                 <Link
                     href={APP_CONFIG.routes.home}
                     className="
-                        pointer-events-auto select-none text-base font-bold
-                        tracking-[-0.03em] text-[#24282e]
-                        sm:text-lg md:text-[1.35rem]
+                        pointer-events-auto min-w-0 truncate rounded-sm select-none
+                        text-xs font-bold tracking-[-0.03em] text-[#24282e]
+                        focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d71920]
+                        min-[360px]:text-sm sm:text-lg md:text-[1.35rem]
                     "
                 >
                     <BrandLogo />
                 </Link>
 
-                <div className="pointer-events-auto">
+                <div className="pointer-events-auto shrink-0">
                     <Navigation />
                 </div>
             </header>
 
-            <Button
-                data-ar-anim="back"
-                icon={ArrowLeft}
-                size="compact"
-                onClick={handleBackToReview}
-                className="absolute left-5 top-20 z-30 md:left-12"
-            >
-                Back
-            </Button>
+            <div className="relative z-30 px-3 pt-1 sm:px-5 md:px-12">
+                <Button
+                    data-ar-anim="back"
+                    icon={ArrowLeft}
+                    size="compact"
+                    onClick={handleBackToReview}
+                >
+                    Back
+                </Button>
+            </div>
 
             {isPending ? (
                 isTransitionLoaderActive ? null : (
-                    <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-4">
+                    <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-4 py-12">
                         <LoaderCircle size={36} className="animate-spin text-[#d71920]" />
                         <p className="text-sm font-medium text-gray-600">
                             Preparing AR experience...
@@ -253,7 +255,7 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                     </div>
                 )
             ) : isError ? (
-                <div className="relative z-10 flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
+                <div className="relative z-10 flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
                     <h2 className="text-xl font-bold text-[#152336]">
                         Unable to load configuration
                     </h2>
@@ -270,14 +272,14 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                     </Button>
                 </div>
             ) : device.isReady && device.isMobile ? (
-                <section className="relative z-10 flex min-h-dvh flex-col px-5 pb-6 pt-32">
+                <section className="relative z-10 flex flex-1 flex-col px-4 pb-6 pt-4 sm:px-5">
                     <p className="text-xs font-bold uppercase tracking-[0.12em] text-[#d71920]">
                         Augmented Reality
                     </p>
-                    <h1 className="mb-4 mt-2 text-2xl font-bold text-[#111827]">
+                    <h1 className="mb-3 mt-1.5 text-xl font-bold text-[#111827] sm:mb-4 sm:mt-2 sm:text-2xl">
                         {configuration.productName}
                     </h1>
-                    <div className="relative min-h-[52dvh] flex-1 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-lg">
+                    <div className="relative min-h-[250px] flex-1 overflow-hidden rounded-[22px] border border-gray-100 bg-white shadow-lg sm:min-h-[48dvh]">
                         <div className="absolute inset-0">
                             <ModelViewer
                                 key={`${configuration.modelURL}-${previewRetryKey}`}
@@ -314,16 +316,16 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                     )}
                 </section>
             ) : device.isReady ? (
-                <div className="relative mx-auto grid min-h-dvh max-w-[1080px] items-center justify-center gap-12 px-6 pb-10 pt-36 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] md:gap-[clamp(2.5rem,7vw,8rem)] lg:px-8">
-                    <section data-ar-anim aria-labelledby="ar-title" className="w-full max-w-[510px]">
-                        <div className="mb-6 md:px-8">
-                            <p className="text-sm font-bold uppercase tracking-[0.15em] text-[#d71920]">
+                <div className="relative z-10 mx-auto grid w-full max-w-[1080px] flex-1 items-center justify-center gap-8 px-4 pb-10 pt-5 sm:px-6 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:gap-[clamp(2rem,5vw,6rem)] lg:px-8">
+                    <section data-ar-anim aria-labelledby="ar-title" className="mx-auto w-full max-w-[510px]">
+                        <div className="mb-5 text-center md:mb-6 md:px-4 md:text-left">
+                            <p className="text-xs font-bold uppercase tracking-[0.15em] text-[#d71920] sm:text-sm">
                                 Augmented Reality
                             </p>
-                            <h1 id="ar-title" className="mt-3 text-[clamp(2.7rem,4.2vw,4.25rem)] font-extrabold leading-none tracking-tight text-[#101c30]">
+                            <h1 id="ar-title" className="mt-2 text-[clamp(1.95rem,4.2vw,4.25rem)] font-extrabold leading-none tracking-tight text-[#101c30] sm:mt-3">
                                 View in AR
                             </h1>
-                            <p className="mt-3 text-lg font-semibold text-[#555f73] md:text-xl">
+                            <p className="mt-2 text-base font-semibold text-[#555f73] sm:mt-3 sm:text-lg md:text-xl">
                                 {configuration.productId === APP_CONFIG.defaultProductId
                                     ? "Sharp BP-51C · BP-TU11"
                                     : configuration.productName}

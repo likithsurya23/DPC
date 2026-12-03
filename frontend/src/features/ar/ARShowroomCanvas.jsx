@@ -79,7 +79,7 @@ function PreviewCamera({ modelSize, phonePreview }) {
         const halfHorizontalFov = Math.atan(Math.tan(halfVerticalFov) * width / height);
         const halfFov = Math.min(halfVerticalFov, halfHorizontalFov);
 
-        const distance = (modelSize.length() * 0.58) / Math.sin(halfFov);
+        const distance = (modelSize.length() * 0.68) / Math.sin(halfFov);
         const position = new THREE.Vector3(1.15, 0.85, 2.72)
             .normalize()
             .multiplyScalar(distance)

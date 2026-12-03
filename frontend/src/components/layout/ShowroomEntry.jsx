@@ -208,11 +208,11 @@ function ShowroomLoadingScreen({ progress, isFadingOut }) {
         >
             <div className="w-full max-w-[440px]">
                 <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:text-left">
-                    <div className="min-w-0 shrink-0">
-                        <div className="text-[28px] font-black leading-none tracking-[0.01em] text-[#d71920]">
+                    <div className="min-w-0 shrink">
+                        <div className="text-[26px] font-black leading-none tracking-[0.01em] text-[#d71920] sm:text-[28px]">
                             {APP_CONFIG.brand}
                         </div>
-                        <p className="mt-1 whitespace-nowrap text-[10.5px] font-medium text-[#171717]">
+                        <p className="mt-1 text-[10.5px] font-medium text-[#171717] sm:whitespace-nowrap">
                             Software Development India Pvt Ltd
                         </p>
                     </div>
@@ -222,11 +222,11 @@ function ShowroomLoadingScreen({ progress, isFadingOut }) {
                         className="hidden h-9 w-[1px] shrink-0 bg-[#9ca3af] sm:block"
                     />
 
-                    <div className="min-w-0 shrink-0">
-                        <p className="whitespace-nowrap text-[19px] font-extrabold leading-tight text-[#171717]">
+                    <div className="min-w-0 shrink">
+                        <p className="text-[17px] font-extrabold leading-tight text-[#171717] sm:whitespace-nowrap sm:text-[19px]">
                             How we move you.
                         </p>
-                        <p className="mt-1 flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#24282e] sm:justify-start">
+                        <p className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#24282e] sm:flex-nowrap sm:justify-start sm:whitespace-nowrap">
                             <span>CREATE</span>
                             <svg
                                 width="6"

@@ -61,27 +61,51 @@ export const LANDING_SCENE_CONFIG = {
             fov: 38,
             parallax: { x: 0.1, y: 0.05 },
         },
+        tabletPortrait: {
+            showcaseX: 0,
+            printerScale: 0.9,
+            cameraPosition: [0, 0.74, 5.05],
+            cameraTarget: [0, 0.56, 0],
+            introStartPosition: [0, 0.9, 6.0],
+            introStartTarget: [0, 0.68, 0],
+            pushInPosition: [0, 0.72, 2.7],
+            pushInTarget: [0, 0.56, 0],
+            fov: 40,
+            parallax: { x: 0.06, y: 0.04 },
+        },
+        mobileLandscape: {
+            showcaseX: 0.78,
+            printerScale: 0.78,
+            cameraPosition: [0, 0.66, 4.45],
+            cameraTarget: [0, 0.52, 0],
+            introStartPosition: [0.14, 0.8, 5.3],
+            introStartTarget: [0.08, 0.6, 0],
+            pushInPosition: [0.74, 0.64, 2.45],
+            pushInTarget: [0.78, 0.52, 0],
+            fov: 40,
+            parallax: { x: 0.05, y: 0.03 },
+        },
         mobile: {
             showcaseX: 0,
-            printerScale: 0.84,
-            cameraPosition: [0, 0.88, 4.95],
-            cameraTarget: [0, 0.88, 0],
-            introStartPosition: [0, 1.02, 5.9],
-            introStartTarget: [0, 1.02, 0],
-            pushInPosition: [0, 0.78, 2.65],
-            pushInTarget: [0, 0.78, 0],
+            printerScale: 0.78,
+            cameraPosition: [0, 0.72, 5.05],
+            cameraTarget: [0, 0.52, 0],
+            introStartPosition: [0, 0.88, 5.95],
+            introStartTarget: [0, 0.62, 0],
+            pushInPosition: [0, 0.68, 2.65],
+            pushInTarget: [0, 0.52, 0],
             fov: 42,
             parallax: { x: 0.05, y: 0.03 },
         },
     },
 };
 
-export function getViewportLayout(width) {
+export function getViewportLayout(width, height = 900) {
     if (width < 768) {
-        return "mobile";
+        return height > 0 && height <= 520 ? "mobileLandscape" : "mobile";
     }
     if (width < 1100) {
-        return "tablet";
+        return height > width ? "tabletPortrait" : "tablet";
     }
     return "desktop";
 }

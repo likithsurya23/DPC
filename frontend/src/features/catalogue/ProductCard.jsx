@@ -21,6 +21,7 @@ export default function ProductCard({
                 flex w-full items-center
                 gap-4 rounded-xl border
                 p-3 text-left transition-colors
+                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920]
                 disabled:opacity-50
                 ${isSelected
                     ? "border-primary bg-red-50"

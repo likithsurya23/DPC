@@ -185,10 +185,8 @@ export default function ConfigurationSummary({
             ref={panelRef}
             aria-label="Configuration summary"
             className="
-                pointer-events-auto absolute inset-x-4 bottom-3 z-30
-                flex max-h-[58dvh] flex-col [perspective:1000px]
-                md:inset-x-auto md:bottom-6 md:right-8 md:top-24
-                md:max-h-none md:w-[390px] lg:right-12 lg:w-[430px]
+                showroom-floating-panel showroom-floating-panel--right
+                pointer-events-auto z-30 flex flex-col [perspective:1000px]
             "
         >
             <div
@@ -315,7 +313,7 @@ export default function ConfigurationSummary({
                                 onFocus={(event) => event.currentTarget.select()}
                                 className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-700"
                             />
-                            <div className="grid grid-cols-2 items-stretch gap-2">
+                            <div className="grid grid-cols-1 items-stretch gap-2 min-[340px]:grid-cols-2">
                                 <button type="button" onClick={handleCopy} className={secondaryButton}>
                                     {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
                                     <span>{copied ? "Copied" : "Copy Link"}</span>
@@ -353,7 +351,7 @@ export default function ConfigurationSummary({
                     )}
                 </div>
 
-                <footer className="grid shrink-0 grid-cols-3 items-stretch gap-2 border-t border-[#d1d4dc] bg-linear-to-b from-[#f3f4f7] to-[#e4e6eb] px-4 pb-4 pt-3 md:px-5">
+                <footer className="grid shrink-0 grid-cols-2 items-stretch gap-2 border-t border-[#d1d4dc] bg-linear-to-b from-[#f3f4f7] to-[#e4e6eb] px-4 pb-4 pt-3 min-[380px]:grid-cols-3 md:px-5">
                     <button
                         type="button"
                         onClick={handleEdit}
@@ -382,7 +380,7 @@ export default function ConfigurationSummary({
                         type="button"
                         onClick={handleShare}
                         disabled={actionsDisabled}
-                        className={secondaryButton}
+                        className={`${secondaryButton} col-span-2 min-[380px]:col-span-1`}
                     >
                         {isSaving ? (
                             <LoaderCircle size={15} className="shrink-0 animate-spin" aria-hidden="true" />

@@ -33,10 +33,11 @@ export default function HotspotDetails() {
         <aside
             aria-label="Product feature details"
             className="
-                pointer-events-auto absolute right-5 top-40 z-40
-                max-h-[calc(100dvh-12rem)] w-[calc(100%-2.5rem)]
+                pointer-events-auto fixed right-3 top-16 z-40
+                max-h-[calc(100dvh-5rem)] w-[calc(100%-1.5rem)]
                 overflow-y-auto rounded-2xl border border-gray-200
-                bg-white/95 shadow-xl backdrop-blur-xl sm:w-[340px]
+                bg-white/95 shadow-xl backdrop-blur-xl
+                sm:right-5 sm:top-24 sm:max-h-[calc(100dvh-7.5rem)] sm:w-[340px]
             "
         >
             <div className="flex items-center justify-between border-b border-gray-100 p-5">
@@ -166,7 +167,7 @@ export function ConfiguredHotspotCard({ hotspot, opensLeft, onClose }) {
                     aria-label={`Close ${hotspot.title} card`}
                     onClick={onClose}
                     className="
-                        grid h-6 w-6 shrink-0 place-items-center rounded
+                        grid h-8 w-8 shrink-0 place-items-center rounded
                         text-slate-500 hover:bg-slate-100 hover:text-slate-900
                         focus-visible:outline-2 focus-visible:outline-[#d71920]
                     "

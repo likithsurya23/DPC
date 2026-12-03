@@ -61,9 +61,10 @@ export default function ProductFilter({
                             setSearchQuery("")
                         }
                         className="
-                            absolute right-3 top-1/2
-                            -translate-y-1/2
-                            text-gray-400
+                            absolute right-2 top-1/2 flex h-8 w-8
+                            -translate-y-1/2 items-center justify-center
+                            rounded-full text-gray-500 hover:bg-gray-200/70
+                            focus-visible:outline-2 focus-visible:outline-[#d71920]
                         "
                     >
                         <X size={16} />

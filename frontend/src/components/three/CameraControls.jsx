@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -11,36 +11,145 @@ import { useShowroomStore } from "@/stores/useShowroomStore";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
 const settings = SHOWROOM_CONFIG.camera;
+const BASE_VIEW_DIR = new THREE.Vector3(1.05, 0.56, 2.42).normalize();
+const PRODUCT_VIEW_DIR = new THREE.Vector3(1.15, 0.72, 2.65).normalize();
 
-function getShowroomPreset(width) {
-    return width < 768
-        ? settings.presets.showroomMobile
-        : settings.presets.showroom;
+function getViewportMetrics() {
+    if (typeof window === "undefined") {
+        return { vw: 1280, vh: 800 };
+    }
+    return { vw: window.innerWidth, vh: window.innerHeight };
 }
 
-function getProductPreset(width, assemblySize, isSummaryOpen = false) {
-    const isMobile = width < 768;
-    const base = isMobile
-        ? settings.presets.productMobile
-        : isSummaryOpen
-            ? settings.presets.productSummary
-            : settings.presets.product;
+function isFullBleedLayout(vw, vh) {
+    return vw >= 1024 || (vw >= 768 && vw > vh);
+}
 
-    const [w = 0.59, h = 0.81, d = 0.64] = assemblySize || [];
-    const span = Math.max(w * 0.92, h * 1.12, d * 0.95, 0.85);
-    const extraScale = Math.max(0, (span - 0.9) * 1.35);
+function computeFittedDistance({
+    boxSize,
+    canvasW,
+    canvasH,
+    fovDeg,
+    availFracW = 1,
+    availFracH = 1,
+    minDist = 2.1,
+    margin = 1.36,
+}) {
+    const [w = 0.59, h = 0.81, d = 0.64] = boxSize || [];
+    const safeW = Math.max(1, canvasW);
+    const safeH = Math.max(1, canvasH);
+    const aspect = safeW / safeH;
 
-    const posOffset = extraScale * 1.15;
-    const targetY = base.target[1] + Math.max(0, (h - 0.81) * 0.4);
+    const halfVFov = THREE.MathUtils.degToRad(fovDeg * 0.5);
+    const tanHalfV = Math.tan(halfVFov);
+    const tanHalfH = tanHalfV * aspect;
+
+    // Include podium height below y=0 (~0.15) and generous rotation clearance
+    const vertSpan = Math.max(0.85, h + 0.16);
+    const horizSpan = Math.max(0.75, Math.hypot(w, d) * 0.92);
+
+    const distV = (vertSpan * margin * 0.5) / (tanHalfV * Math.max(0.45, availFracH));
+    const distH = (horizSpan * margin * 0.5) / (tanHalfH * Math.max(0.38, availFracW));
+
+    return THREE.MathUtils.clamp(Math.max(minDist, distV, distH), settings.minDistance, 5.6);
+}
+
+function getShowroomPreset(canvasW, canvasH, vw, vh) {
+    const fullBleed = isFullBleedLayout(vw, vh);
+
+    if (!fullBleed) {
+        const dist = computeFittedDistance({
+            boxSize: [0.62, 0.84, 0.66],
+            canvasW,
+            canvasH,
+            fovDeg: settings.fov,
+            availFracW: 1,
+            availFracH: 0.92,
+            minDist: 2.35,
+            margin: 1.42,
+        });
+        const target = [0, 0.36, 0];
+        const pos = BASE_VIEW_DIR.clone().multiplyScalar(dist);
+        return {
+            position: [pos.x, target[1] + pos.y, pos.z],
+            target,
+            viewOffset: [0, 0],
+            distance: dist,
+        };
+    }
+
+    const panelW =
+        vw >= 1280
+            ? Math.min(420, Math.max(320, vw * 0.32)) + 64
+            : Math.min(410, Math.max(300, vw * 0.32)) + 40;
+    const availFracW = Math.max(0.48, (canvasW - panelW) / Math.max(1, canvasW));
+    const offsetX = -(0.5 - availFracW * 0.5);
+    const dist = computeFittedDistance({
+        boxSize: [0.62, 0.84, 0.66],
+        canvasW,
+        canvasH,
+        fovDeg: settings.fov,
+        availFracW,
+        availFracH: 0.9,
+        minDist: 2.6,
+        margin: 1.42,
+    });
+    const target = [0, 0.4, 0];
+    const pos = BASE_VIEW_DIR.clone().multiplyScalar(dist);
 
     return {
-        position: [
-            base.position[0] + posOffset * 0.38,
-            base.position[1] + posOffset * 0.32,
-            base.position[2] + posOffset,
-        ],
+        position: [pos.x, target[1] + pos.y, pos.z],
+        target,
+        viewOffset: [offsetX, 0.01],
+        distance: dist,
+    };
+}
+
+function getProductPreset(canvasW, canvasH, vw, vh, assemblySize, isSummaryOpen = false) {
+    const fullBleed = isFullBleedLayout(vw, vh);
+    const [w = 0.59, h = 0.81, d = 0.64] = assemblySize || [];
+    const targetY = Math.max(0.36, h * 0.44);
+
+    if (!fullBleed) {
+        const dist = computeFittedDistance({
+            boxSize: [w, h, d],
+            canvasW,
+            canvasH,
+            fovDeg: settings.fov,
+            availFracW: 1,
+            availFracH: 0.9,
+            minDist: 2.45,
+            margin: 1.38,
+        });
+        const pos = PRODUCT_VIEW_DIR.clone().multiplyScalar(dist);
+        return {
+            position: [pos.x, targetY + pos.y, pos.z],
+            target: [0, targetY, 0],
+            viewOffset: [0, 0],
+            distance: dist,
+        };
+    }
+
+    const panelW = vw >= 1280 ? 430 + 56 : 380 + 40;
+    const availFracW = Math.max(0.45, (canvasW - panelW) / Math.max(1, canvasW));
+    const offsetX = 0.5 - availFracW * 0.5;
+    const dist = computeFittedDistance({
+        boxSize: [w, h, d],
+        canvasW,
+        canvasH,
+        fovDeg: settings.fov,
+        availFracW,
+        availFracH: isSummaryOpen ? 0.88 : 0.82,
+        minDist: 2.75,
+        margin: 1.38,
+    });
+    const pos = PRODUCT_VIEW_DIR.clone().multiplyScalar(dist);
+
+    return {
+        position: [pos.x, targetY + pos.y, pos.z],
         target: [0, targetY, 0],
-        viewOffset: base.viewOffset || [0, 0],
+        viewOffset: [offsetX, 0],
+        distance: dist,
     };
 }
 
@@ -53,16 +162,31 @@ export default function CameraControls() {
     const lastViewRef = useRef({ w: 0, h: 0, ox: 0, oy: 0 });
 
     const { size } = useThree();
-    const isMobile = size.width < 768;
-    const viewportWidthRef = useRef(size.width);
+    const [viewport, setViewport] = useState(getViewportMetrics);
 
     useEffect(() => {
-        viewportWidthRef.current = size.width;
-    }, [size.width]);
+        const updateViewport = () => {
+            setViewport(getViewportMetrics());
+        };
+        updateViewport();
+        window.addEventListener("resize", updateViewport);
+        return () => window.removeEventListener("resize", updateViewport);
+    }, []);
 
-    const initialPreset = getShowroomPreset(
-        typeof window !== "undefined" ? window.innerWidth : 1280
+    const canvasW = size.width || viewport.vw;
+    const canvasH = size.height || viewport.vh;
+    const viewportRef = useRef({ canvasW, canvasH, vw: viewport.vw, vh: viewport.vh });
+
+    useEffect(() => {
+        viewportRef.current = { canvasW, canvasH, vw: viewport.vw, vh: viewport.vh };
+    }, [canvasW, canvasH, viewport.vw, viewport.vh]);
+
+    const initialPreset = useMemo(
+        () => getShowroomPreset(canvasW, canvasH, viewport.vw, viewport.vh),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        []
     );
+
     const camProxyRef = useRef({
         posX: initialPreset.position[0],
         posY: initialPreset.position[1],
@@ -86,12 +210,22 @@ export default function CameraControls() {
 
     const isSummaryOpen = useConfigurationStore((state) => state.isSummaryOpen);
 
+    const activeProductPreset = useMemo(
+        () => getProductPreset(canvasW, canvasH, viewport.vw, viewport.vh, assemblySize, isSummaryOpen),
+        [assemblySize, canvasH, canvasW, isSummaryOpen, viewport.vh, viewport.vw]
+    );
+    const dynamicMaxDistance = Math.max(
+        settings.maxDistance,
+        (activeProductPreset?.distance ?? settings.maxDistance) * 1.35
+    );
+
     // Initial GSAP camera entrance glide when entering /showroom
     useEffect(() => {
         if (hasMountedRef.current) return;
         hasMountedRef.current = true;
 
-        const targetPreset = getShowroomPreset(viewportWidthRef.current);
+        const { canvasW: cw, canvasH: ch, vw, vh } = viewportRef.current;
+        const targetPreset = getShowroomPreset(cw, ch, vw, vh);
         const reducedMotion =
             typeof window !== "undefined" &&
             window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -121,14 +255,8 @@ export default function CameraControls() {
         proxy.targetX = introStart.target[0];
         proxy.targetY = introStart.target[1];
         proxy.targetZ = introStart.target[2];
-        proxy.offsetX =
-            viewportWidthRef.current < 768
-                ? 0
-                : introStart.viewOffset?.[0] ?? 0;
-        proxy.offsetY =
-            viewportWidthRef.current < 768
-                ? targetPreset.viewOffset?.[1] ?? 0
-                : introStart.viewOffset?.[1] ?? 0;
+        proxy.offsetX = isFullBleedLayout(vw, vh) ? targetPreset.viewOffset?.[0] ?? 0 : 0;
+        proxy.offsetY = targetPreset.viewOffset?.[1] ?? 0;
         proxy.active = true;
 
         activeTweenRef.current = gsap.to(proxy, {
@@ -156,7 +284,7 @@ export default function CameraControls() {
         };
     }, []);
 
-    // Responsive framing update when resizing in showroom mode
+    // Responsive framing update when resizing or rotating in showroom mode
     useEffect(() => {
         if (
             mode !== "showroom" ||
@@ -166,9 +294,7 @@ export default function CameraControls() {
             return;
         }
 
-        const preset = isMobile
-            ? settings.presets.showroomMobile
-            : settings.presets.showroom;
+        const preset = getShowroomPreset(canvasW, canvasH, viewport.vw, viewport.vh);
         const proxy = camProxyRef.current;
 
         proxy.active = true;
@@ -181,7 +307,7 @@ export default function CameraControls() {
             targetZ: preset.target[2],
             offsetX: preset.viewOffset?.[0] ?? 0,
             offsetY: preset.viewOffset?.[1] ?? 0,
-            duration: 0.6,
+            duration: 0.45,
             ease: "power2.out",
             onComplete: () => {
                 proxy.active = false;
@@ -191,7 +317,7 @@ export default function CameraControls() {
         return () => {
             tween.kill();
         };
-    }, [isMobile, mode, isTransitioning]);
+    }, [canvasH, canvasW, isTransitioning, mode, viewport.vh, viewport.vw]);
 
     // Handle showroom <-> product mode GSAP camera transitions
     useEffect(() => {
@@ -207,14 +333,14 @@ export default function CameraControls() {
         const currentAssembly = useShowroomStore.getState().assemblySize;
         const currentSummaryOpen =
             useConfigurationStore.getState().isSummaryOpen;
-        const width = viewportWidthRef.current;
+        const { canvasW: cw, canvasH: ch, vw, vh } = viewportRef.current;
 
-        lastFramedKeyRef.current = `${width < 768}-${currentSummaryOpen}-${currentAssembly.join(",")}`;
+        lastFramedKeyRef.current = `${cw}x${ch}-${vw}x${vh}-${currentSummaryOpen}-${currentAssembly.join(",")}`;
 
         const preset =
             mode === "showroom"
-                ? getShowroomPreset(width)
-                : getProductPreset(width, currentAssembly, currentSummaryOpen);
+                ? getShowroomPreset(cw, ch, vw, vh)
+                : getProductPreset(cw, ch, vw, vh, currentAssembly, currentSummaryOpen);
 
         const proxy = camProxyRef.current;
         proxy.posX = controls.object.position.x;
@@ -248,22 +374,18 @@ export default function CameraControls() {
         });
     }, [mode, setTransitioning]);
 
-    // Automatically adjust product camera framing via GSAP when accessories or summary view change
+    // Automatically adjust product camera framing via GSAP when accessories, summary, or viewport change
     useEffect(() => {
         if (mode !== "product" || isTransitioning) return;
 
-        const frameKey = `${isMobile}-${isSummaryOpen}-${assemblySize.join(",")}`;
+        const frameKey = `${canvasW}x${canvasH}-${viewport.vw}x${viewport.vh}-${isSummaryOpen}-${assemblySize.join(",")}`;
         if (lastFramedKeyRef.current === frameKey) return;
         lastFramedKeyRef.current = frameKey;
 
         const controls = controlsRef.current;
         if (!controls) return;
 
-        const preset = getProductPreset(
-            viewportWidthRef.current,
-            assemblySize,
-            isSummaryOpen
-        );
+        const preset = activeProductPreset;
         const proxy = camProxyRef.current;
 
         if (activeTweenRef.current) {
@@ -291,14 +413,14 @@ export default function CameraControls() {
             targetZ: preset.target[2],
             offsetX: preset.viewOffset?.[0] ?? 0,
             offsetY: preset.viewOffset?.[1] ?? 0,
-            duration: reducedMotion ? 0.01 : 0.7,
+            duration: reducedMotion ? 0.01 : 0.65,
             ease: "power2.out",
             onComplete: () => {
                 proxy.active = false;
                 activeTweenRef.current = null;
             },
         });
-    }, [assemblySize, isMobile, isSummaryOpen, isTransitioning, mode]);
+    }, [activeProductPreset, assemblySize, canvasH, canvasW, isSummaryOpen, isTransitioning, mode, viewport.vh, viewport.vw]);
 
     // Handle zoom and reset commands in product mode once per command timestamp
     useEffect(() => {
@@ -320,15 +442,12 @@ export default function CameraControls() {
             const currentAssembly = useShowroomStore.getState().assemblySize;
             const currentSummaryOpen =
                 useConfigurationStore.getState().isSummaryOpen;
+            const { canvasW: cw, canvasH: ch, vw, vh } = viewportRef.current;
 
             const preset =
                 currentMode === "showroom"
-                    ? getShowroomPreset(viewportWidthRef.current)
-                    : getProductPreset(
-                        viewportWidthRef.current,
-                        currentAssembly,
-                        currentSummaryOpen
-                    );
+                    ? getShowroomPreset(cw, ch, vw, vh)
+                    : getProductPreset(cw, ch, vw, vh, currentAssembly, currentSummaryOpen);
 
             if (activeTweenRef.current) {
                 activeTweenRef.current.kill();
@@ -371,7 +490,7 @@ export default function CameraControls() {
         const distance = THREE.MathUtils.clamp(
             direction.length() * factor,
             settings.minDistance,
-            settings.maxDistance
+            dynamicMaxDistance
         );
 
         direction.setLength(distance);
@@ -400,7 +519,7 @@ export default function CameraControls() {
                 activeTweenRef.current = null;
             },
         });
-    }, [cameraCommand]);
+    }, [cameraCommand, dynamicMaxDistance]);
 
     // Subtle GSAP camera presentation drift in Showroom mode
     useEffect(() => {
@@ -443,6 +562,15 @@ export default function CameraControls() {
         const controls = controlsRef.current;
         const { width, height } = state.size;
 
+        let basePreset = null;
+
+        if (!proxy.active && mode === "showroom" && !isTransitioning) {
+            const { vw, vh } = viewportRef.current;
+            basePreset = getShowroomPreset(width, height, vw, vh);
+            proxy.offsetX = basePreset.viewOffset?.[0] ?? 0;
+            proxy.offsetY = basePreset.viewOffset?.[1] ?? 0;
+        }
+
         if (width > 0 && height > 0) {
             const ox = Math.round(proxy.offsetX * width);
             const oy = Math.round(proxy.offsetY * height);
@@ -482,8 +610,7 @@ export default function CameraControls() {
             return;
         }
 
-        if (mode === "showroom" && !isTransitioning) {
-            const basePreset = getShowroomPreset(width);
+        if (basePreset) {
             state.camera.position.set(
                 basePreset.position[0] + proxy.idleX,
                 basePreset.position[1] + proxy.idleY,
@@ -516,8 +643,8 @@ export default function CameraControls() {
             minDistance={settings.minDistance}
             maxDistance={
                 mode === "showroom" || isTransitioning
-                    ? 5.4
-                    : settings.maxDistance
+                    ? 5.8
+                    : dynamicMaxDistance
             }
             minPolarAngle={Math.PI / 4}
             maxPolarAngle={Math.PI / 2}

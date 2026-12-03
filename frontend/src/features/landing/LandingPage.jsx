@@ -46,7 +46,9 @@ export default function LandingPage({ fontClassName = "" }) {
 
     useEffect(() => {
         const frame = requestAnimationFrame(() => {
-            setViewportMode(getViewportLayout(window.innerWidth));
+            setViewportMode(
+                getViewportLayout(window.innerWidth, window.innerHeight)
+            );
             setWebglSupported(detectWebGLSupport());
         });
 
@@ -58,7 +60,9 @@ export default function LandingPage({ fontClassName = "" }) {
         });
 
         const handleResize = () => {
-            setViewportMode(getViewportLayout(window.innerWidth));
+            setViewportMode(
+                getViewportLayout(window.innerWidth, window.innerHeight)
+            );
         };
 
         const handleMotionChange = (e) => {
@@ -81,7 +85,8 @@ export default function LandingPage({ fontClassName = "" }) {
         [viewportMode]
     );
 
-    const isMobile = viewportMode === "mobile";
+    const isMobile =
+        viewportMode === "mobile" || viewportMode === "mobileLandscape";
 
     const {
         getCameraState,
@@ -157,6 +162,7 @@ export default function LandingPage({ fontClassName = "" }) {
 
             {/* Foreground hero branding, heading, tagline, and CTA */}
             <HeroContent
+                viewportMode={viewportMode}
                 onCtaMouseEnter={handleCtaMouseEnter}
                 onCtaMouseLeave={handleCtaMouseLeave}
                 onCtaClick={enterShowroom}

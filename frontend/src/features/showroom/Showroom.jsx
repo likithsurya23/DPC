@@ -40,21 +40,17 @@ export default function Showroom({ fontClassName = "" }) {
         <main
             ref={containerRef}
             className={`
-                relative h-dvh w-full
-                overflow-hidden bg-[#f3f4f6]
+                relative min-h-dvh w-full
+                overflow-x-clip bg-[#f3f4f6]
                 ${fontClassName}
             `}
         >
-            <div className="absolute inset-0">
-                <ShowroomCanvas />
-            </div>
-
-            <ShowroomOverlay />
+            <ShowroomOverlay canvas={<ShowroomCanvas />} />
 
             <div
                 data-showroom-veil
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-40 bg-[#f3f4f6]"
+                className="pointer-events-none fixed inset-0 z-40 bg-[#f3f4f6]"
             />
         </main>
     );

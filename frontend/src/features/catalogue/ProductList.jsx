@@ -89,13 +89,14 @@ export default function ProductList() {
         <aside
             aria-label="Product catalogue"
             className="
-                pointer-events-auto absolute
-                bottom-5 left-5 top-24 z-40
-                flex w-[calc(100%-2.5rem)]
+                pointer-events-auto fixed
+                bottom-3 left-3 top-16 z-40
+                flex w-[calc(100%-1.5rem)]
                 flex-col overflow-hidden
                 rounded-2xl border border-gray-200
                 bg-white/95 shadow-xl
-                backdrop-blur-xl sm:w-[350px]
+                backdrop-blur-xl sm:bottom-5 sm:left-5 sm:top-20 sm:w-[350px]
+                md:top-24
             "
         >
             {/* Panel header */}

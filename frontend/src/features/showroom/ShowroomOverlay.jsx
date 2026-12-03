@@ -43,15 +43,12 @@ const PRODUCT_DESCRIPTION =
     "Advanced multifunction printer with 51 color ppm and modular expandability.";
 
 const catalogueCardClass = `
-    pointer-events-auto absolute inset-x-4 bottom-5 z-20 mx-auto
-    max-h-[calc(100dvh-6rem)] max-w-[420px] overflow-y-auto
-    rounded-[26px] border border-white
+    showroom-floating-panel showroom-floating-panel--left
+    pointer-events-auto overflow-y-auto
+    rounded-[24px] border border-white
     bg-linear-to-br from-white via-[#f5f5f8] to-[#e6e6ed]
-    p-5 text-[#101b2d]
+    p-4 text-[#101b2d] sm:p-5 md:p-6
     shadow-[inset_0_2px_4px_#fff,inset_0_-4px_9px_#c9cad3,2px_3px_0_#e01920,0_20px_40px_-18px_#0f172a70]
-    md:inset-x-auto md:bottom-auto md:left-12 md:top-1/2 md:mx-0
-    md:w-[clamp(300px,32vw,420px)] md:-translate-y-1/2
-    md:p-7 lg:left-16
 `;
 
 const redButtonClass = getButtonClassName({
@@ -199,11 +196,14 @@ function ProductControlButton({
             className={getButtonClassName({
                 size: "compact",
                 active,
-                className: "min-w-[66px] flex-col gap-1 px-2.5 py-2",
+                className:
+                    "min-h-11 min-w-[60px] flex-1 flex-col gap-1 px-1.5 py-1.5 sm:flex-none sm:min-w-[68px] sm:px-2.5 sm:py-2",
             })}
         >
-            <Icon size={18} strokeWidth={2} aria-hidden="true" />
-            <span className="text-[11px] font-bold leading-none">{label}</span>
+            <Icon size={17} strokeWidth={2} aria-hidden="true" />
+            <span className="text-[10.5px] font-bold leading-none sm:text-[11px]">
+                {label}
+            </span>
         </button>
     );
 }
@@ -262,7 +262,7 @@ function SavedConfigurationHydrator({ onLoadError }) {
     return null;
 }
 
-export default function ShowroomOverlay() {
+export default function ShowroomOverlay({ canvas = null }) {
     const router = useRouter();
     const queryClient = useQueryClient();
     const overlayRef = useRef(null);
@@ -477,7 +477,7 @@ export default function ShowroomOverlay() {
     return (
         <div
             ref={overlayRef}
-            className="pointer-events-none absolute inset-0 z-10"
+            className="showroom-shell"
         >
             <Suspense fallback={null}>
                 <SavedConfigurationHydrator onLoadError={setSavedConfigError} />
@@ -486,154 +486,155 @@ export default function ShowroomOverlay() {
             {savedConfigError && (
                 <div
                     role="alert"
-                    className="pointer-events-auto absolute left-1/2 top-24 z-40 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-2 text-xs font-medium text-red-700 shadow-sm"
+                    className="pointer-events-auto fixed left-1/2 top-16 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50/95 px-4 py-2 text-xs font-medium text-red-700 shadow-sm md:top-24"
                 >
                     <span>{savedConfigError}</span>
                     <button
                         type="button"
                         onClick={() => setSavedConfigError("")}
-                        className="font-bold underline"
+                        className="rounded px-2 py-1 font-bold underline focus-visible:outline-2 focus-visible:outline-[#d71920]"
                     >
                         Dismiss
                     </button>
                 </div>
             )}
-            <header
-                className="
-                    pointer-events-none absolute inset-x-0 top-0 z-30
-                    flex items-center justify-between gap-4
-                    px-5 py-5 md:px-12 md:py-6
-                "
-            >
+
+            <header className="showroom-header">
                 <Link
                     href={APP_CONFIG.routes.home}
                     className="
-                        pointer-events-auto select-none text-base font-bold
-                        tracking-[-0.03em] text-[#24282e]
-                        sm:text-lg md:text-[1.35rem]
+                        pointer-events-auto min-w-0 truncate rounded-sm select-none
+                        text-xs font-bold tracking-[-0.03em] text-[#24282e]
+                        focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d71920]
+                        min-[360px]:text-sm sm:text-lg md:text-[1.35rem]
                     "
                 >
                     <BrandLogo />
                 </Link>
 
-                <div className="pointer-events-auto">
+                <div className="pointer-events-auto shrink-0">
                     <Navigation />
                 </div>
             </header>
 
-            {showOpeningView && (
-                isOverviewOpen && product ? (
-                    <ProductOverview
-                        onConfigure={handleConfigurePrinter}
-                        onBack={() => setIsOverviewOpen(false)}
-                        basePriceText={basePriceText}
-                    />
-                ) : (
-                    <CatalogueEntry
-                        canOpen={Boolean(product)}
-                        onOpen={() => setIsOverviewOpen(true)}
-                        basePriceText={basePriceText}
-                    />
-                )
-            )}
+            <div className="showroom-preview-stage">
+                <div className="showroom-canvas-box">
+                    {canvas}
 
-            {showProductView && (
-                <>
-                    <Button
-                        data-overlay-enter
-                        icon={ArrowLeft}
-                        size="compact"
-                        onClick={handleBackToCatalogue}
-                        className="absolute left-5 top-20 z-30 max-w-[10.5rem] md:left-12"
-                    >
-                        Back to Catalogue
-                    </Button>
-
-                    {isSummaryOpen ? (
-                        <div data-overlay-enter className="absolute left-5 top-32 z-20 md:left-12">
-                            <div aria-hidden="true" className="mt-1.5 h-0.5 bg-[#d71920]" />
-                        </div>
-                    ) : (
-                        <div
-                            className="
-                                pointer-events-none absolute inset-y-0 left-0 z-20
-                                flex w-full flex-col items-center justify-between
-                                pb-[47dvh] pt-28
-                                md:w-[calc(100%-430px)] md:pb-6 md:pt-[15vh]
-                                lg:w-[calc(100%-480px)]
-                            "
-                        >
-                            <h1
+                    {showProductView && (
+                        <>
+                            <Button
                                 data-overlay-enter
-                                className="text-center text-lg font-bold tracking-tight text-[#152336] md:text-[1.45rem]"
+                                icon={ArrowLeft}
+                                size="compact"
+                                onClick={handleBackToCatalogue}
+                                className="absolute left-3 top-3 z-30 max-w-[10.5rem] lg:left-12 lg:top-20 [@media(min-width:768px)_and_(orientation:landscape)]:left-10 [@media(min-width:768px)_and_(orientation:landscape)]:top-20"
                             >
-                                {product.id === "base-tu11" ? "BP-TU11" : product.name}
-                            </h1>
+                                Back to Catalogue
+                            </Button>
 
-                            <div
-                                data-overlay-enter
-                                className="pointer-events-auto flex flex-col items-center gap-2 md:gap-3"
-                            >
-                                <div className="flex items-center gap-2 md:gap-3">
-                                    <ProductControlButton
-                                        icon={Rotate3D}
-                                        label="Rotate"
-                                        onClick={toggleAutoRotate}
-                                        active={autoRotate}
-                                        pressed={autoRotate}
-                                    />
-                                    <ProductControlButton icon={ZoomIn} label="Zoom In" onClick={zoomIn} />
-                                    <ProductControlButton icon={ZoomOut} label="Zoom Out" onClick={zoomOut} />
-                                    <ProductControlButton icon={RotateCcw} label="Reset" onClick={resetCamera} />
-                                </div>
-
-                                <div
+                            {!isSummaryOpen && (
+                                <h1
+                                    data-overlay-enter
                                     className="
-                                        hidden items-center gap-2 rounded-full
-                                        border border-gray-100 bg-white/95 px-5 py-2
-                                        text-xs text-gray-600 shadow-sm md:flex
+                                        pointer-events-none absolute right-3 top-4 z-20
+                                        text-right text-sm font-bold tracking-tight text-[#152336]
+                                        sm:text-base
+                                        lg:right-auto lg:left-0 lg:top-[14vh] lg:w-[calc(100%-480px)] lg:text-center lg:text-[1.45rem]
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:right-auto
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:left-0
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:top-[14vh]
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:w-[calc(100%-410px)]
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:text-center
+                                        [@media(min-width:768px)_and_(orientation:landscape)]:text-[1.3rem]
                                     "
                                 >
-                                    <MousePointer2 size={14} aria-hidden="true" />
-                                    <span>Drag to rotate · Scroll to zoom</span>
-                                </div>
-                            </div>
+                                    {product.id === "base-tu11" ? "BP-TU11" : product.name}
+                                </h1>
+                            )}
+                        </>
+                    )}
+
+                    {isTransitioning && (
+                        <div
+                            role="status"
+                            className="
+                                pointer-events-none absolute bottom-4 left-1/2 z-30 -translate-x-1/2
+                                whitespace-nowrap rounded-full bg-white/95
+                                px-4 py-2 text-xs text-gray-600 shadow-sm md:bottom-8 md:px-5 md:py-3
+                            "
+                        >
+                            {mode === "product"
+                                ? "Moving to product…"
+                                : "Returning to catalogue…"}
                         </div>
                     )}
-                </>
-            )}
-
-            {isTransitioning && (
-                <div
-                    role="status"
-                    className="
-                        absolute bottom-8 left-1/2 -translate-x-1/2
-                        whitespace-nowrap rounded-full bg-white/95
-                        px-5 py-3 text-xs text-gray-600 shadow-sm
-                    "
-                >
-                    {mode === "product"
-                        ? "Moving to product…"
-                        : "Returning to catalogue…"}
                 </div>
-            )}
+
+                {showProductView && !isSummaryOpen && (
+                    <div data-overlay-enter className="showroom-controls-bar">
+                        <div className="pointer-events-auto flex w-full max-w-[330px] items-center justify-center gap-1.5 sm:w-auto sm:max-w-none sm:gap-2.5">
+                            <ProductControlButton
+                                icon={Rotate3D}
+                                label="Rotate"
+                                onClick={toggleAutoRotate}
+                                active={autoRotate}
+                                pressed={autoRotate}
+                            />
+                            <ProductControlButton icon={ZoomIn} label="Zoom In" onClick={zoomIn} />
+                            <ProductControlButton icon={ZoomOut} label="Zoom Out" onClick={zoomOut} />
+                            <ProductControlButton icon={RotateCcw} label="Reset" onClick={resetCamera} />
+                        </div>
+
+                        <div
+                            className="
+                                hidden items-center gap-2 rounded-full
+                                border border-gray-100 bg-white/95 px-5 py-2
+                                text-xs text-gray-600 shadow-sm
+                                [@media(min-width:1024px),(min-width:768px)_and_(orientation:landscape)]:flex
+                            "
+                        >
+                            <MousePointer2 size={14} aria-hidden="true" />
+                            <span>Drag to rotate · Scroll to zoom</span>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <div className="showroom-panel-slot">
+                {showOpeningView && (
+                    isOverviewOpen && product ? (
+                        <ProductOverview
+                            onConfigure={handleConfigurePrinter}
+                            onBack={() => setIsOverviewOpen(false)}
+                            basePriceText={basePriceText}
+                        />
+                    ) : (
+                        <CatalogueEntry
+                            canOpen={Boolean(product)}
+                            onOpen={() => setIsOverviewOpen(true)}
+                            basePriceText={basePriceText}
+                        />
+                    )
+                )}
+
+                {showProductView && !isSummaryOpen && (
+                    <ConfiguratorPanel product={product} />
+                )}
+
+                {showProductView && isSummaryOpen && (
+                    <ConfigurationSummary
+                        key={product.id}
+                        product={product}
+                        onEdit={handleEditFromSummary}
+                        onViewInAR={handleViewInAR}
+                        isPreparingAR={isPreparingAR}
+                        arError={arError}
+                    />
+                )}
+            </div>
 
             <ProductList />
-
-            {showProductView && !isSummaryOpen && (
-                <ConfiguratorPanel product={product} />
-            )}
-
-            {showProductView && isSummaryOpen && (
-                <ConfigurationSummary
-                    key={product.id}
-                    product={product}
-                    onEdit={handleEditFromSummary}
-                    onViewInAR={handleViewInAR}
-                    isPreparingAR={isPreparingAR}
-                    arError={arError}
-                />
-            )}
 
             {showProductView &&
                 !isSummaryOpen &&
