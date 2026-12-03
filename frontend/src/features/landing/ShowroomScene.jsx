@@ -140,12 +140,18 @@ export default function ShowroomScene({
                 <ShowroomEnvironment
                     showcaseX={layoutConfig.showcaseX}
                     isMobile={isMobile}
+                    isPortraitMobile={Boolean(layoutConfig.isPortraitMobile)}
+                    ceilingY={layoutConfig.ceilingY}
+                    wallHeight={layoutConfig.wallHeight}
+                    floorY={layoutConfig.floorY}
+                    platformScale={layoutConfig.platformScale ?? 1}
                     reducedQuality={reducedMotion}
                     registerSceneNodes={registerSceneNodes}
                 />
 
                 <DisplayPlatform
                     position={showcasePosition}
+                    platformScale={layoutConfig.platformScale ?? 1}
                     registerSceneNodes={registerSceneNodes}
                 />
 

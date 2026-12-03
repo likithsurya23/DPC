@@ -87,14 +87,15 @@ export const LANDING_SCENE_CONFIG = {
         },
         mobile: {
             showcaseX: 0,
-            printerScale: 0.78,
-            cameraPosition: [0, 0.72, 5.05],
-            cameraTarget: [0, 0.52, 0],
-            introStartPosition: [0, 0.88, 5.95],
-            introStartTarget: [0, 0.62, 0],
-            pushInPosition: [0, 0.68, 2.65],
-            pushInTarget: [0, 0.52, 0],
-            fov: 42,
+            printerScale: 0.64,
+            platformScale: 0.64,
+            cameraPosition: [0, 0.88, 4.86],
+            cameraTarget: [0, 0.88, 0],
+            introStartPosition: [0, 1.04, 5.8],
+            introStartTarget: [0, 0.96, 0],
+            pushInPosition: [0, 0.84, 2.55],
+            pushInTarget: [0, 0.84, 0],
+            fov: 40,
             parallax: { x: 0.05, y: 0.03 },
         },
     },
@@ -108,4 +109,53 @@ export function getViewportLayout(width, height = 900) {
         return height > width ? "tabletPortrait" : "tablet";
     }
     return "desktop";
+}
+
+export function getResponsiveLayoutConfig(
+    viewportMode,
+    width = 1440,
+    height = 900
+) {
+    const base = LANDING_SCENE_CONFIG.layouts[viewportMode];
+    if (viewportMode !== "mobile") {
+        return base;
+    }
+
+    const safeWidth = Math.max(280, width || 390);
+    const safeHeight = Math.max(521, height || 844);
+    const aspect = Math.max(0.38, Math.min(0.85, safeWidth / safeHeight));
+
+    const showcaseScale = 0.64;
+    const fov = 40;
+    const halfTan = Math.tan((fov * Math.PI) / 360);
+    const targetHalfWidth = 0.82;
+    const halfHeightAtZ0 = Math.max(1.56, targetHalfWidth / aspect);
+    const camZ = halfHeightAtZ0 / halfTan;
+
+    const platformBottomY =
+        -LANDING_SCENE_CONFIG.platform.height * showcaseScale;
+    const camY = 0.56 * halfHeightAtZ0 + platformBottomY;
+
+    const wallScale = (camZ + 3.25) / camZ;
+    const yTopAtWall = camY + halfHeightAtZ0 * wallScale;
+    const ceilingY = yTopAtWall - 0.34;
+    const wallHeight = ceilingY - platformBottomY + 0.7;
+
+    return {
+        ...base,
+        showcaseX: 0,
+        printerScale: showcaseScale,
+        platformScale: showcaseScale,
+        cameraPosition: [0, camY, camZ],
+        cameraTarget: [0, camY, 0],
+        introStartPosition: [0, camY + 0.16, camZ + 0.95],
+        introStartTarget: [0, camY + 0.08, 0],
+        pushInPosition: [0, camY - 0.04, camZ * 0.52],
+        pushInTarget: [0, camY - 0.04, 0],
+        fov,
+        ceilingY,
+        wallHeight,
+        floorY: platformBottomY,
+        isPortraitMobile: true,
+    };
 }

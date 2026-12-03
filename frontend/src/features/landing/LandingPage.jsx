@@ -8,7 +8,10 @@ import { useShowroomEntry } from "@/components/layout/ShowroomEntry";
 
 import HeroContent from "./HeroContent";
 import { WebGLFallback } from "./ShowroomScene";
-import { LANDING_SCENE_CONFIG, getViewportLayout } from "./landingConfig";
+import {
+    getResponsiveLayoutConfig,
+    getViewportLayout,
+} from "./landingConfig";
 import { useLandingAnimation } from "./useLandingAnimation";
 
 const DynamicShowroomScene = dynamic(
@@ -39,16 +42,25 @@ export default function LandingPage({ fontClassName = "" }) {
     const containerRef = useRef(null);
 
     const [viewportMode, setViewportMode] = useState("desktop");
+    const [viewportSize, setViewportSize] = useState({
+        width: 1440,
+        height: 900,
+    });
     const [reducedMotion, setReducedMotion] = useState(false);
     const [webglSupported, setWebglSupported] = useState(true);
     const [modelReady, setModelReady] = useState(false);
     const [modelFailed, setModelFailed] = useState(false);
 
     useEffect(() => {
+        const updateViewport = () => {
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            setViewportSize({ width: w, height: h });
+            setViewportMode(getViewportLayout(w, h));
+        };
+
         const frame = requestAnimationFrame(() => {
-            setViewportMode(
-                getViewportLayout(window.innerWidth, window.innerHeight)
-            );
+            updateViewport();
             setWebglSupported(detectWebGLSupport());
         });
 
@@ -60,9 +72,7 @@ export default function LandingPage({ fontClassName = "" }) {
         });
 
         const handleResize = () => {
-            setViewportMode(
-                getViewportLayout(window.innerWidth, window.innerHeight)
-            );
+            updateViewport();
         };
 
         const handleMotionChange = (e) => {
@@ -81,8 +91,13 @@ export default function LandingPage({ fontClassName = "" }) {
     }, []);
 
     const layoutConfig = useMemo(
-        () => LANDING_SCENE_CONFIG.layouts[viewportMode],
-        [viewportMode]
+        () =>
+            getResponsiveLayoutConfig(
+                viewportMode,
+                viewportSize.width,
+                viewportSize.height
+            ),
+        [viewportMode, viewportSize.width, viewportSize.height]
     );
 
     const isMobile =

@@ -28,9 +28,29 @@ function getWallZAtX(x, radiusOffset = 0) {
 export default function ShowroomEnvironment({
     showcaseX = 0.9,
     isMobile = false,
+    isPortraitMobile = false,
+    ceilingY: customCeilingY,
+    wallHeight: customWallHeight,
+    floorY: customFloorY,
+    platformScale = 1,
     reducedQuality = false,
     registerSceneNodes,
 }) {
+    const floorY = isPortraitMobile
+        ? customFloorY ?? FLOOR_Y * platformScale
+        : FLOOR_Y;
+    const ceilingY = isPortraitMobile
+        ? customCeilingY ?? CEILING_Y
+        : CEILING_Y;
+    const wallHeight = isPortraitMobile
+        ? customWallHeight ?? room.wallHeight
+        : room.wallHeight;
+    const flutedHeight = isPortraitMobile
+        ? ceilingY - floorY + 0.1
+        : 2.5;
+    const flutedCenterY = isPortraitMobile
+        ? floorY + flutedHeight / 2
+        : FLOOR_Y + 1.24;
     const environmentGroupRef = useRef(null);
     const ceilingLedMatRef = useRef(null);
     const sidePanelLedMatRef = useRef(null);
@@ -56,9 +76,10 @@ export default function ShowroomEnvironment({
     const wallThetaStart = Math.PI - room.arcHalfAngle;
 
     const archGeometry = useMemo(() => {
-        const halfWidth = 1.48;
-        const archPeakY = 1.92;
-        const baseY = FLOOR_Y + 0.02;
+        const archScale = isPortraitMobile ? platformScale * 1.04 : 1;
+        const halfWidth = 1.48 * archScale;
+        const archPeakY = 1.92 * archScale;
+        const baseY = floorY + 0.02;
         const points = [];
         const segments = 40;
 
@@ -73,12 +94,13 @@ export default function ShowroomEnvironment({
 
         const curve = new THREE.CatmullRomCurve3(points);
         return new THREE.TubeGeometry(curve, 72, 0.014, 10, false);
-    }, [showcaseX]);
+    }, [showcaseX, isPortraitMobile, platformScale, floorY]);
 
     const archBackdropGeometry = useMemo(() => {
-        const halfWidth = 1.46;
-        const archPeakY = 1.9;
-        const baseY = FLOOR_Y + 0.02;
+        const archScale = isPortraitMobile ? platformScale * 1.04 : 1;
+        const halfWidth = 1.46 * archScale;
+        const archPeakY = 1.9 * archScale;
+        const baseY = floorY + 0.02;
         const cols = 28;
         const positions = [];
         const indices = [];
@@ -109,13 +131,13 @@ export default function ShowroomEnvironment({
         geo.setIndex(indices);
         geo.computeVertexNormals();
         return geo;
-    }, [showcaseX]);
+    }, [showcaseX, isPortraitMobile, platformScale, floorY]);
 
     const flutedSlats = useMemo(() => {
         const slats = [];
-        const countPerSide = isMobile ? 10 : 14;
-        const startAngle = 0.56;
-        const endAngle = 0.87;
+        const countPerSide = isPortraitMobile ? 7 : isMobile ? 10 : 14;
+        const startAngle = isPortraitMobile ? 0.19 : 0.56;
+        const endAngle = isPortraitMobile ? 0.3 : 0.87;
 
         [-1, 1].forEach((side) => {
             for (let i = 0; i < countPerSide; i++) {
@@ -124,14 +146,14 @@ export default function ShowroomEnvironment({
                 const pos = getWallPoint(angle, -0.07);
                 slats.push({
                     key: `${side}-${i}`,
-                    position: [pos.x, FLOOR_Y + 1.24, pos.z],
+                    position: [pos.x, flutedCenterY, pos.z],
                     rotationY: angle,
                 });
             }
         });
 
         return slats;
-    }, [isMobile]);
+    }, [isMobile, isPortraitMobile, flutedCenterY]);
 
     const sideWings = useMemo(() => {
         return [-1, 1].map((side) => {
@@ -166,7 +188,7 @@ export default function ShowroomEnvironment({
 
             {/* Glossy white showroom floor */}
             <mesh
-                position={[0, FLOOR_Y, 0.2]}
+                position={[0, floorY, 0.2]}
                 rotation={[-Math.PI / 2, 0, 0]}
                 receiveShadow
             >
@@ -196,14 +218,14 @@ export default function ShowroomEnvironment({
 
             {/* Main curved white showroom back wall */}
             <mesh
-                position={[0, FLOOR_Y + room.wallHeight / 2, room.centerZ]}
+                position={[0, floorY + wallHeight / 2, room.centerZ]}
                 receiveShadow
             >
                 <cylinderGeometry
                     args={[
                         room.radius,
                         room.radius,
-                        room.wallHeight,
+                        wallHeight,
                         96,
                         1,
                         true,
@@ -233,7 +255,7 @@ export default function ShowroomEnvironment({
             </group>
 
             {/* Subtle floor baseboard accent trim */}
-            <group position={[0, FLOOR_Y + 0.015, room.centerZ]} rotation={[-Math.PI / 2, 0, 0]}>
+            <group position={[0, floorY + 0.015, room.centerZ]} rotation={[-Math.PI / 2, 0, 0]}>
                 <mesh rotation={[0, 0, Math.PI / 2 - wallArc / 2]}>
                     <torusGeometry args={[room.radius - 0.03, 0.014, 8, 96, wallArc]} />
                     <meshStandardMaterial
@@ -246,7 +268,7 @@ export default function ShowroomEnvironment({
 
             {/* Upper white ceiling plane */}
             <mesh
-                position={[0, CEILING_Y + 0.56, room.centerZ - 1.2]}
+                position={[0, ceilingY + 0.56, room.centerZ - 1.2]}
                 rotation={[Math.PI / 2, 0, 0]}
             >
                 <circleGeometry args={[room.radius + 1.5, 64]} />
@@ -259,7 +281,7 @@ export default function ShowroomEnvironment({
 
             {/* Curved red ceiling overhang fascia */}
             <group position={[0, 0, room.centerZ]}>
-                <mesh position={[0, CEILING_Y + 0.25, 0]}>
+                <mesh position={[0, ceilingY + 0.25, 0]}>
                     <cylinderGeometry
                         args={[
                             room.radius - 0.55,
@@ -283,7 +305,7 @@ export default function ShowroomEnvironment({
                     />
                 </mesh>
 
-                <mesh position={[0, CEILING_Y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <mesh position={[0, ceilingY, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                     <ringGeometry
                         args={[
                             room.radius - 0.62,
@@ -305,7 +327,7 @@ export default function ShowroomEnvironment({
                 </mesh>
 
                 {/* Crisp white LED strip along bottom edge of curved red ceiling */}
-                <group position={[0, CEILING_Y - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <group position={[0, ceilingY - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                     <mesh rotation={[0, 0, Math.PI / 2 - wallArc / 2]}>
                         <torusGeometry
                             args={[room.radius - 0.52, 0.024, 12, 112, wallArc]}
@@ -335,18 +357,24 @@ export default function ShowroomEnvironment({
             {/* Backlit fluted vertical wall panels (left & right) */}
             <group>
                 {[-1, 1].map((side) => {
-                    const start = side === -1 ? Math.PI - 0.88 : Math.PI + 0.55;
-                    const len = 0.33;
+                    const start = isPortraitMobile
+                        ? side === -1
+                            ? Math.PI - 0.31
+                            : Math.PI + 0.18
+                        : side === -1
+                          ? Math.PI - 0.88
+                          : Math.PI + 0.55;
+                    const len = isPortraitMobile ? 0.13 : 0.33;
                     return (
                         <mesh
                             key={`flute-back-${side}`}
-                            position={[0, FLOOR_Y + 1.24, room.centerZ]}
+                            position={[0, flutedCenterY, room.centerZ]}
                         >
                             <cylinderGeometry
                                 args={[
                                     room.radius - 0.02,
                                     room.radius - 0.02,
-                                    2.5,
+                                    flutedHeight,
                                     24,
                                     1,
                                     true,
@@ -374,7 +402,7 @@ export default function ShowroomEnvironment({
                         castShadow={false}
                         receiveShadow
                     >
-                        <cylinderGeometry args={[0.022, 0.022, 2.52, 10]} />
+                        <cylinderGeometry args={[0.022, 0.022, flutedHeight + 0.02, 10]} />
                         <meshStandardMaterial
                             color="#f3f4f6"
                             emissive="#ffffff"

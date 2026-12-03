@@ -7,6 +7,7 @@ const { platform, colors } = LANDING_SCENE_CONFIG;
 
 export default function DisplayPlatform({
     position = [0, 0, 0],
+    platformScale = 1,
     registerSceneNodes,
 }) {
     const podiumGroupRef = useRef(null);
@@ -25,7 +26,8 @@ export default function DisplayPlatform({
     const { radiusTop, radiusBottom, height } = platform;
 
     return (
-        <group ref={podiumGroupRef} position={position}>
+        <group position={position} scale={platformScale}>
+        <group ref={podiumGroupRef}>
             {/* Top light-gray / off-white satin display surface flush at y = 0 */}
             <mesh position={[0, -0.008, 0]} receiveShadow>
                 <cylinderGeometry
@@ -117,6 +119,7 @@ export default function DisplayPlatform({
                     toneMapped={false}
                 />
             </mesh>
+        </group>
         </group>
     );
 }
