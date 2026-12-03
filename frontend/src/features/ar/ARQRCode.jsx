@@ -6,7 +6,29 @@ import { ExternalLink } from "lucide-react";
 import { getButtonClassName } from "@/components/ui/Button";
 import { isLoopbackURL } from "@/config/apiConfig";
 
-export default function ARQRCode({ url }) {
+export default function ARQRCode({ url, compact = false }) {
+    if (compact) {
+        return (
+            <div className="flex w-full flex-col items-center">
+                <div className="rounded-2xl bg-white p-3 shadow-[0_6px_22px_rgba(15,23,42,0.1)]">
+                    <QRCodeSVG
+                        title="Open this printer configuration in AR"
+                        value={url}
+                        size={168}
+                        level="M"
+                        marginSize={2}
+                    />
+                </div>
+
+                {isLoopbackURL(url) && (
+                    <p className="mt-3 w-full rounded-xl bg-amber-50 px-3 py-2 text-center text-[11px] leading-snug text-amber-800">
+                        Configure a mobile-accessible application URL before scanning this QR code.
+                    </p>
+                )}
+            </div>
+        );
+    }
+
     return (
         <div className="flex w-full flex-col items-center">
             <div className="relative w-full rounded-xl border border-[#4d4e53] bg-linear-to-b from-[#383940] to-[#141519] p-2.5 shadow-[0_10px_22px_-12px_#111827aa,inset_0_1px_2px_#ffffff70]">

@@ -321,13 +321,14 @@ export default function ModelViewer({
             )}
 
             {isLoaded && isARSupported && (
-                <div className="pointer-events-auto absolute bottom-5 left-1/2 z-20 -translate-x-1/2">
+                <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 -translate-x-1/2 md:bottom-5">
                     <Button
                         icon={isLaunchingAR ? LoaderCircle : Smartphone}
-                        iconClassName={isLaunchingAR ? "animate-spin" : ""}
+                        iconSize={13}
+                        iconClassName={isLaunchingAR ? "animate-spin md:h-4 md:w-4" : "md:h-4 md:w-4"}
                         onClick={handleLaunchAR}
                         disabled={isLaunchingAR}
-                        className="px-6 py-3"
+                        className="min-h-[30px] whitespace-nowrap px-3.5 py-1.5 text-[11px] md:min-h-[44px] md:px-6 md:py-3 md:text-sm"
                     >
                         {isLaunchingAR ? "Preparing AR..." : "Launch AR Experience"}
                     </Button>
@@ -335,8 +336,8 @@ export default function ModelViewer({
             )}
 
             {isLoaded && arSupportChecked && !isARSupported && (
-                <div className="absolute bottom-5 left-1/2 w-[90%] max-w-sm -translate-x-1/2 rounded-xl border border-gray-100 bg-white/95 p-3 text-center shadow-sm">
-                    <p className="text-xs text-gray-500">
+                <div className="absolute bottom-2.5 left-1/2 w-[92%] max-w-sm -translate-x-1/2 rounded-lg border border-gray-100 bg-white/95 px-2.5 py-1.5 text-center shadow-xs md:bottom-5 md:w-[90%] md:rounded-xl md:p-3 md:shadow-sm">
+                    <p className="text-[10px] leading-snug text-gray-500 md:text-xs">
                         AR is unavailable on this device or browser.
                         You can still explore the 3D model.
                     </p>
