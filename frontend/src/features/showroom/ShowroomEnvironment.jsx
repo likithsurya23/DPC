@@ -144,14 +144,14 @@ function Architecture() {
     );
 }
 
-function IlluminatedBackdrop() {
+function IlluminatedBackdrop({ centered = false }) {
     const portalLedRef = useRef(null);
 
     const archCurveGeo = useMemo(() => {
         const points = [];
         const segments = 40;
-        const halfWidth = 1.38;
-        const peakY = 1.98;
+        const halfWidth = centered ? 1.24 : 1.38;
+        const peakY = centered ? 1.68 : 1.98;
         const baseY = floorY + 0.02;
 
         for (let index = 0; index <= segments; index++) {
@@ -164,7 +164,7 @@ function IlluminatedBackdrop() {
 
         const curve = new THREE.CatmullRomCurve3(points);
         return new THREE.TubeGeometry(curve, 64, 0.013, 10, false);
-    }, []);
+    }, [centered]);
 
     useEffect(() => {
         const material = portalLedRef.current;
@@ -194,10 +194,13 @@ function IlluminatedBackdrop() {
     }, []);
 
     return (
-        <group position={[-1.45, 0, -3.55]} rotation={[0, 0.4, 0]}>
+        <group
+            position={centered ? [0, 0, -3.55] : [-1.45, 0, -3.55]}
+            rotation={[0, centered ? 0 : 0.4, 0]}
+        >
             <RoundedBox
                 position={[0, 1.32, 0]}
-                args={[3.3, 2.9, 0.14]}
+                args={[centered ? 3.5 : 3.3, 2.9, 0.14]}
                 radius={0.08}
                 smoothness={4}
                 receiveShadow
@@ -208,6 +211,93 @@ function IlluminatedBackdrop() {
                     metalness={0.04}
                 />
             </RoundedBox>
+
+            {centered && (
+                <>
+                    {/* Symmetrical backlit fluted side panels for mobile showroom */}
+                    {[-1, 1].map((side) =>
+                        Array.from({ length: 5 }, (_, idx) => {
+                            const xPos = side * (1.72 + idx * 0.12);
+                            return (
+                                <mesh
+                                    key={`mobile-flute-${side}-${idx}`}
+                                    position={[xPos, 1.1, 0.06]}
+                                >
+                                    <cylinderGeometry args={[0.024, 0.024, 2.6, 10]} />
+                                    <meshStandardMaterial
+                                        color="#f3f4f6"
+                                        emissive="#ffffff"
+                                        emissiveIntensity={0.45}
+                                        roughness={0.32}
+                                        metalness={0.08}
+                                    />
+                                </mesh>
+                            );
+                        })
+                    )}
+
+                    {/* Curved red ceiling overhang + crisp white LED rim */}
+                    <group position={[0, 1.9, 4.85]}>
+                        <mesh position={[0, 0.28, 0]}>
+                            <cylinderGeometry
+                                args={[
+                                    4.7,
+                                    4.82,
+                                    0.6,
+                                    72,
+                                    1,
+                                    true,
+                                    Math.PI - 0.72,
+                                    1.44,
+                                ]}
+                            />
+                            <meshStandardMaterial
+                                color={env.accentColor}
+                                emissive="#4a0305"
+                                emissiveIntensity={0.35}
+                                roughness={0.28}
+                                metalness={0.18}
+                                side={THREE.DoubleSide}
+                            />
+                        </mesh>
+
+                        <mesh position={[0, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                            <ringGeometry
+                                args={[
+                                    4.62,
+                                    5.2,
+                                    72,
+                                    1,
+                                    Math.PI / 2 - 0.72,
+                                    1.44,
+                                ]}
+                            />
+                            <meshStandardMaterial
+                                color={env.accentDeep || "#9b070c"}
+                                emissive="#3b0204"
+                                emissiveIntensity={0.3}
+                                roughness={0.35}
+                                side={THREE.DoubleSide}
+                            />
+                        </mesh>
+
+                        <group
+                            position={[0, -0.015, 0]}
+                            rotation={[-Math.PI / 2, 0, 0]}
+                        >
+                            <mesh rotation={[0, 0, Math.PI / 2 - 0.72]}>
+                                <torusGeometry args={[4.74, 0.022, 10, 84, 1.44]} />
+                                <meshStandardMaterial
+                                    color="#ffffff"
+                                    emissive="#ffffff"
+                                    emissiveIntensity={2.4}
+                                    toneMapped={false}
+                                />
+                            </mesh>
+                        </group>
+                    </group>
+                </>
+            )}
 
             {[-1.5, 1.5].map((xPosition) => (
                 <group key={xPosition} position={[xPosition, 1.24, 0.08]}>
@@ -413,7 +503,9 @@ export default function ShowroomEnvironment({
 
             <Floor isMobile={isMobile || studioPreview} />
             {!studioPreview && <Architecture />}
-            {showBackdrop && !studioPreview && <IlluminatedBackdrop />}
+            {showBackdrop && !studioPreview && (
+                <IlluminatedBackdrop centered={isMobile} />
+            )}
             {showPlatform && <ProductPlatform expanded={isExpandedPlatform} />}
         </>
     );

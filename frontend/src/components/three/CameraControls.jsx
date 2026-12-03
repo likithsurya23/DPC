@@ -12,6 +12,7 @@ import { useConfigurationStore } from "@/stores/useConfigurationStore";
 
 const settings = SHOWROOM_CONFIG.camera;
 const BASE_VIEW_DIR = new THREE.Vector3(1.05, 0.56, 2.42).normalize();
+const MOBILE_SHOWROOM_VIEW_DIR = new THREE.Vector3(0, 0.54, 3.85).normalize();
 const PRODUCT_VIEW_DIR = new THREE.Vector3(1.15, 0.72, 2.65).normalize();
 
 function getViewportMetrics() {
@@ -54,28 +55,40 @@ function computeFittedDistance({
     return THREE.MathUtils.clamp(Math.max(minDist, distV, distH), settings.minDistance, 5.6);
 }
 
+export function getMobileShowroomFraming(
+    canvasW,
+    canvasH,
+    fovDeg = settings.fov
+) {
+    const safeW = Math.max(1, canvasW);
+    const safeH = Math.max(1, canvasH);
+    const aspect = Math.max(0.5, safeW / safeH);
+    const halfVFov = THREE.MathUtils.degToRad(fovDeg * 0.5);
+    const tanHalfV = Math.tan(halfVFov);
+    const tanHalfH = tanHalfV * aspect;
+
+    const distH = 1.13 / tanHalfH;
+    const distV = 1.06 / tanHalfV;
+    const dist = THREE.MathUtils.clamp(
+        Math.max(3.25, distH, distV),
+        settings.minDistance,
+        5.2
+    );
+    const target = [0, 0.34, 0];
+    const pos = MOBILE_SHOWROOM_VIEW_DIR.clone().multiplyScalar(dist);
+    return {
+        position: [0, target[1] + pos.y, pos.z],
+        target,
+        viewOffset: [0, 0],
+        distance: dist,
+    };
+}
+
 function getShowroomPreset(canvasW, canvasH, vw, vh) {
     const fullBleed = isFullBleedLayout(vw, vh);
 
     if (!fullBleed) {
-        const dist = computeFittedDistance({
-            boxSize: [0.62, 0.84, 0.66],
-            canvasW,
-            canvasH,
-            fovDeg: settings.fov,
-            availFracW: 1,
-            availFracH: 0.92,
-            minDist: 2.35,
-            margin: 1.42,
-        });
-        const target = [0, 0.36, 0];
-        const pos = BASE_VIEW_DIR.clone().multiplyScalar(dist);
-        return {
-            position: [pos.x, target[1] + pos.y, pos.z],
-            target,
-            viewOffset: [0, 0],
-            distance: dist,
-        };
+        return getMobileShowroomFraming(canvasW, canvasH, settings.fov);
     }
 
     const panelW =
@@ -248,7 +261,16 @@ export default function CameraControls() {
             return;
         }
 
-        const introStart = settings.presets.showroomIntroStart;
+        const introStart = isFullBleedLayout(vw, vh)
+            ? settings.presets.showroomIntroStart
+            : {
+                  position: [
+                      0,
+                      targetPreset.position[1] + 0.14,
+                      targetPreset.position[2] + 0.75,
+                  ],
+                  target: targetPreset.target,
+              };
         proxy.posX = introStart.position[0];
         proxy.posY = introStart.position[1];
         proxy.posZ = introStart.position[2];

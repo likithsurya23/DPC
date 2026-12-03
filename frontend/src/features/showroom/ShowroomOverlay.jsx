@@ -22,6 +22,7 @@ import BrandLogo from "@/components/layout/BrandLogo";
 import Navigation from "@/components/layout/Navigation";
 import { APP_CONFIG } from "@/config/appConfig";
 import ProductList from "@/features/catalogue/ProductList";
+import { BaseModelThumbnail } from "@/features/configurator/AccessoryThumbnail";
 import ConfiguratorPanel from "@/features/configurator/ConfiguratorPanel";
 import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
@@ -42,60 +43,81 @@ gsap.registerPlugin(useGSAP);
 const PRODUCT_DESCRIPTION =
     "Advanced multifunction printer with 51 color ppm and modular expandability.";
 
+const NEXT_SHEET_STATE = {
+    collapsed: "partial",
+    partial: "full",
+    full: "collapsed",
+};
+
 const catalogueCardClass = `
     showroom-floating-panel showroom-floating-panel--left
     pointer-events-auto overflow-y-auto
     rounded-[24px] border border-white
     bg-linear-to-br from-white via-[#f5f5f8] to-[#e6e6ed]
-    p-4 text-[#101b2d] sm:p-5 md:p-6
+    p-4 text-[#101b2d] md:p-6
     shadow-[inset_0_2px_4px_#fff,inset_0_-4px_9px_#c9cad3,2px_3px_0_#e01920,0_20px_40px_-18px_#0f172a70]
 `;
-
-const redButtonClass = getButtonClassName({
-    className: "h-full w-full px-3 py-2.5 text-sm",
-});
 
 function CatalogueEntry({ canOpen, onOpen, basePriceText }) {
     return (
         <section
             aria-labelledby="catalogue-title"
-            className={catalogueCardClass}
+            className={`${catalogueCardClass} max-w-[400px] p-3.5 md:max-w-none md:p-6`}
         >
             <div data-overlay-enter>
-                <h1
-                    id="catalogue-title"
-                    className="
-                        text-[clamp(1.8rem,3.2vw,3rem)] font-extrabold
-                        leading-[1.04] tracking-[-0.045em]
-                    "
-                >
-                    Virtual Product
-                    <br />
-                    Catalogue
-                </h1>
+                <div className="flex items-start justify-between gap-3 md:block">
+                    <div className="min-w-0 flex-1">
+                        <h1
+                            id="catalogue-title"
+                            className="
+                                text-base font-extrabold leading-tight tracking-[-0.03em]
+                                md:text-[clamp(1.8rem,3.2vw,3rem)] md:leading-[1.04] md:tracking-[-0.045em]
+                            "
+                        >
+                            Virtual Product{" "}
+                            <br className="hidden md:inline" />
+                            Catalogue
+                        </h1>
 
-                <div
-                    aria-hidden="true"
-                    className="mt-4 h-1.5 w-[4.5rem] rounded-full bg-[#e01920]"
-                />
+                        <div
+                            aria-hidden="true"
+                            className="mt-1.5 h-1 w-10 rounded-full bg-[#e01920] md:mt-4 md:h-1.5 md:w-[4.5rem]"
+                        />
 
-                <h2 className="mt-5 text-2xl font-extrabold tracking-tight">
-                    Sharp BP-51C
-                </h2>
+                        <h2 className="mt-2 text-sm font-extrabold tracking-tight md:mt-5 md:text-2xl">
+                            Sharp BP-51C
+                        </h2>
 
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                    {PRODUCT_DESCRIPTION}
-                </p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-600 md:mt-2 md:line-clamp-none md:text-sm md:leading-relaxed">
+                            {PRODUCT_DESCRIPTION}
+                        </p>
+                    </div>
 
-                <div className="mt-6 flex items-end justify-between gap-4 border-t border-slate-300 pt-4">
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-slate-300 pt-2.5 md:mt-6 md:items-end md:gap-4 md:pt-4">
                     <dl>
-                        <dt className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-600 md:text-xs">
                             Starting price
                         </dt>
-                        <dd className="mt-1 text-3xl font-extrabold tabular-nums text-[#d71920]">
+                        <dd className="mt-0.5 text-xl font-extrabold leading-none tabular-nums text-[#d71920] md:mt-1 md:text-3xl md:leading-normal">
                             {basePriceText}
                         </dd>
                     </dl>
+
+                    <button
+                        type="button"
+                        aria-label="Explore Sharp BP-51C"
+                        disabled={!canOpen}
+                        onClick={onOpen}
+                        className={getButtonClassName({
+                            size: "compact",
+                            className: "shrink-0 gap-1.5 px-3 py-1.5 text-xs font-bold md:hidden",
+                        })}
+                    >
+                        <span>Explore</span>
+                        <ArrowRight size={14} aria-hidden="true" />
+                    </button>
 
                     <button
                         type="button"
@@ -104,7 +126,7 @@ function CatalogueEntry({ canOpen, onOpen, basePriceText }) {
                         onClick={onOpen}
                         className={getButtonClassName({
                             iconOnly: true,
-                            className: "h-12 w-12 shrink-0",
+                            className: "hidden h-12 w-12 shrink-0 md:inline-flex",
                         })}
                     >
                         <ArrowRight size={20} aria-hidden="true" />
@@ -125,52 +147,71 @@ function ProductOverview({ onConfigure, onBack, basePriceText }) {
     ];
 
     return (
-        <section aria-labelledby="overview-title" className={catalogueCardClass}>
+        <section
+            aria-labelledby="overview-title"
+            className={`${catalogueCardClass} max-w-[380px] md:max-w-none`}
+        >
             <div data-overlay-enter>
-                <h1 id="overview-title" className="text-2xl font-extrabold">
+                <h1
+                    id="overview-title"
+                    className="text-xl font-extrabold tracking-tight text-[#101b2d] md:text-2xl"
+                >
                     Overview
                 </h1>
 
-                <p className="mt-1 text-sm font-semibold text-[#152336]">
+                <p className="mt-1 text-[15px] font-extrabold text-[#101b2d] md:mt-1 md:text-sm md:font-semibold md:text-[#152336]">
                     Sharp BP-51C
                 </p>
 
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-1 text-xs leading-snug text-slate-600 md:mt-2 md:text-sm md:leading-relaxed">
                     {PRODUCT_DESCRIPTION}
                 </p>
 
-                <p className="mt-4 text-sm text-slate-600">
-                    Base price{" "}
-                    <strong className="text-xl text-[#d71920]">
+                <p className="mt-2.5 flex items-baseline gap-2 text-xs text-slate-600 md:mt-4 md:text-sm">
+                    <span>Base price</span>
+                    <strong className="text-lg font-extrabold leading-none tabular-nums text-[#d71920] md:text-xl">
                         {basePriceText}
                     </strong>
                 </p>
 
-                <dl className="mt-4 space-y-3 border-t border-slate-300 pt-4">
+                <dl className="mt-3 divide-y divide-slate-200/80 border-t border-slate-200/90 md:mt-4 md:space-y-3 md:divide-y-0 md:border-slate-300 md:pt-4">
                     {rows.map(([label, value]) => (
-                        <div key={label}>
-                            <dt className="text-sm font-semibold">{label}</dt>
-                            <dd className="mt-1 text-sm text-slate-600">{value}</dd>
+                        <div
+                            key={label}
+                            className="py-1.5 first:pt-2 last:pb-0.5 md:py-0 md:first:pt-0 md:last:pb-0"
+                        >
+                            <dt className="text-xs font-bold text-[#101b2d] md:text-sm md:font-semibold">
+                                {label}
+                            </dt>
+                            <dd className="mt-0.5 text-xs text-slate-500 md:mt-1 md:text-sm md:text-slate-600">
+                                {value}
+                            </dd>
                         </div>
                     ))}
                 </dl>
 
-                <div className="mt-5 grid items-stretch gap-2.5 sm:grid-cols-2">
+                <div className="mt-3.5 grid grid-cols-1 items-stretch gap-2 md:mt-5 md:grid-cols-2 md:gap-2.5">
                     <button
                         type="button"
                         onClick={onConfigure}
-                        className={redButtonClass}
+                        className={getButtonClassName({
+                            className:
+                                "min-h-[34px] w-full rounded-lg px-3 py-1.5 text-xs font-bold md:min-h-0 md:rounded-[12px] md:px-3 md:py-2.5 md:text-sm",
+                        })}
                     >
-                        <Settings size={15} aria-hidden="true" />
+                        <Settings size={14} aria-hidden="true" />
                         <span>Configure Printer</span>
                     </button>
 
                     <button
                         type="button"
                         onClick={onBack}
-                        className={redButtonClass}
+                        className={getButtonClassName({
+                            className:
+                                "min-h-[34px] w-full rounded-lg px-3 py-1.5 text-xs font-bold md:min-h-0 md:rounded-[12px] md:px-3 md:py-2.5 md:text-sm",
+                        })}
                     >
-                        <ArrowLeft size={15} aria-hidden="true" />
+                        <ArrowLeft size={14} aria-hidden="true" />
                         <span>Back</span>
                     </button>
                 </div>
@@ -197,11 +238,11 @@ function ProductControlButton({
                 size: "compact",
                 active,
                 className:
-                    "min-h-11 min-w-[60px] flex-1 flex-col gap-1 px-1.5 py-1.5 sm:flex-none sm:min-w-[68px] sm:px-2.5 sm:py-2",
+                    "min-h-[34px] min-w-[48px] flex-1 flex-col gap-0.5 px-1 py-1 md:min-h-11 md:flex-none md:min-w-[68px] md:gap-1 md:px-2.5 md:py-2",
             })}
         >
-            <Icon size={17} strokeWidth={2} aria-hidden="true" />
-            <span className="text-[10.5px] font-bold leading-none sm:text-[11px]">
+            <Icon size={13} strokeWidth={2} aria-hidden="true" className="md:h-[17px] md:w-[17px]" />
+            <span className="text-[9.5px] font-bold leading-none md:text-[11px]">
                 {label}
             </span>
         </button>
@@ -268,6 +309,9 @@ export default function ShowroomOverlay({ canvas = null }) {
     const overlayRef = useRef(null);
     const prepareAbortRef = useRef(null);
     const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+    const [configuratorSheetState, setConfiguratorSheetState] =
+        useState("partial");
+    const [summarySheetState, setSummarySheetState] = useState("partial");
     const [isPreparingAR, setIsPreparingAR] = useState(false);
     const [arError, setArError] = useState("");
     const [savedConfigError, setSavedConfigError] = useState("");
@@ -404,11 +448,14 @@ export default function ShowroomOverlay({ canvas = null }) {
         closeSummary();
         resetHotspots();
         setIsOverviewOpen(false);
+        setConfiguratorSheetState("partial");
+        setSummarySheetState("partial");
         returnToShowroom();
     }
 
     const handleEditFromSummary = useCallback(() => {
         setArError("");
+        setSummarySheetState("partial");
         editConfiguration();
     }, [editConfiguration]);
 
@@ -464,7 +511,7 @@ export default function ShowroomOverlay({ canvas = null }) {
             useARLoaderStore.getState().dismiss();
             setArError(
                 error?.message ||
-                    "Unable to prepare AR preview. Please try again."
+                "Unable to prepare AR preview. Please try again."
             );
         } finally {
             if (prepareAbortRef.current === controller) {
@@ -474,9 +521,17 @@ export default function ShowroomOverlay({ canvas = null }) {
         }
     }
 
+    const activeSheetState = showProductView
+        ? isSummaryOpen
+            ? summarySheetState
+            : configuratorSheetState
+        : "none";
+
     return (
         <div
             ref={overlayRef}
+            data-showroom-mode={mode}
+            data-sheet-state={activeSheetState}
             className="showroom-shell"
         >
             <Suspense fallback={null}>
@@ -504,9 +559,9 @@ export default function ShowroomOverlay({ canvas = null }) {
                     href={APP_CONFIG.routes.home}
                     className="
                         pointer-events-auto min-w-0 truncate rounded-sm select-none
-                        text-xs font-bold tracking-[-0.03em] text-[#24282e]
+                        text-[13px] font-bold tracking-[-0.03em] text-[#24282e]
                         focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#d71920]
-                        min-[360px]:text-sm sm:text-lg md:text-[1.35rem]
+                        min-[375px]:text-[15px] sm:text-lg md:text-[1.35rem]
                     "
                 >
                     <BrandLogo />
@@ -528,9 +583,9 @@ export default function ShowroomOverlay({ canvas = null }) {
                                 icon={ArrowLeft}
                                 size="compact"
                                 onClick={handleBackToCatalogue}
-                                className="absolute left-3 top-3 z-30 max-w-[10.5rem] lg:left-12 lg:top-20 [@media(min-width:768px)_and_(orientation:landscape)]:left-10 [@media(min-width:768px)_and_(orientation:landscape)]:top-20"
+                                className="absolute left-3 top-3 z-30 max-w-[8.5rem] md:max-w-[10.5rem] lg:left-12 lg:top-20 [@media(min-width:768px)_and_(orientation:landscape)]:left-10 [@media(min-width:768px)_and_(orientation:landscape)]:top-20"
                             >
-                                Back to Catalogue
+                                Back
                             </Button>
 
                             {!isSummaryOpen && (
@@ -619,7 +674,15 @@ export default function ShowroomOverlay({ canvas = null }) {
                 )}
 
                 {showProductView && !isSummaryOpen && (
-                    <ConfiguratorPanel product={product} />
+                    <ConfiguratorPanel
+                        product={product}
+                        sheetState={configuratorSheetState}
+                        onCycleSheetState={() =>
+                            setConfiguratorSheetState(
+                                (prev) => NEXT_SHEET_STATE[prev]
+                            )
+                        }
+                    />
                 )}
 
                 {showProductView && isSummaryOpen && (
@@ -630,6 +693,12 @@ export default function ShowroomOverlay({ canvas = null }) {
                         onViewInAR={handleViewInAR}
                         isPreparingAR={isPreparingAR}
                         arError={arError}
+                        sheetState={summarySheetState}
+                        onCycleSheetState={() =>
+                            setSummarySheetState(
+                                (prev) => NEXT_SHEET_STATE[prev]
+                            )
+                        }
                     />
                 )}
             </div>

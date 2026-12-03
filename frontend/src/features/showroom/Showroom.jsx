@@ -40,8 +40,8 @@ export default function Showroom({ fontClassName = "" }) {
         <main
             ref={containerRef}
             className={`
-                relative min-h-dvh w-full
-                overflow-x-clip bg-[#f3f4f6]
+                relative h-dvh w-full overflow-hidden
+                bg-[#f3f4f6] md:h-auto md:min-h-dvh md:overflow-visible md:overflow-x-clip
                 ${fontClassName}
             `}
         >
