@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
     Box,
     Check,
+    ChevronDown,
     Copy,
     ExternalLink,
     LoaderCircle,
@@ -34,7 +35,8 @@ const raisedRow =
 
 const button = getButtonClassName({
     size: "compact",
-    className: "h-full w-full px-2 py-2",
+    className:
+        "min-h-[30px] h-full w-full px-1.5 py-1 text-[11px] md:min-h-0 md:px-2 md:py-2 md:text-xs",
 });
 
 const secondaryButton = button;
@@ -47,8 +49,15 @@ export default function ConfigurationSummary({
     onViewInAR,
     isPreparingAR = false,
     arError = "",
+    sheetState = "partial",
+    onCycleSheetState,
 }) {
+    const isCollapsed = sheetState === "collapsed";
     const panelRef = useRef(null);
+    const bodyRef = useRef(null);
+    const chevronRef = useRef(null);
+    const prevCollapsedRef = useRef(isCollapsed);
+    const hasInitializedCollapseRef = useRef(false);
     const [isSaving, setIsSaving] = useState(false);
     const [sharedConfiguration, setSharedConfiguration] = useState(null);
     const [copied, setCopied] = useState(false);
@@ -109,6 +118,119 @@ export default function ConfigurationSummary({
             dependencies: [isSummaryOpen, product?.id],
             revertOnUpdate: true,
         }
+    );
+
+    useEffect(() => {
+        const handleResize = () => {
+            if (window.innerWidth >= 768 && bodyRef.current) {
+                gsap.set(bodyRef.current, { clearProps: "all" });
+                if (chevronRef.current) {
+                    gsap.set(chevronRef.current, { clearProps: "transform" });
+                }
+            }
+        };
+
+        window.addEventListener("resize", handleResize);
+        return () => window.removeEventListener("resize", handleResize);
+    }, []);
+
+    useGSAP(
+        () => {
+            const body = bodyRef.current;
+            const chevron = chevronRef.current;
+            if (!body) return;
+
+            if (window.innerWidth >= 768) {
+                gsap.set(body, { clearProps: "all" });
+                if (chevron) gsap.set(chevron, { clearProps: "transform" });
+                return;
+            }
+
+            const reducedMotion = window.matchMedia(
+                "(prefers-reduced-motion: reduce)"
+            ).matches;
+            const targetRotation = sheetState === "partial" ? 180 : 0;
+
+            if (!hasInitializedCollapseRef.current) {
+                hasInitializedCollapseRef.current = true;
+                prevCollapsedRef.current = isCollapsed;
+                if (isCollapsed) {
+                    gsap.set(body, {
+                        height: 0,
+                        autoAlpha: 0,
+                        paddingBottom: 0,
+                        overflow: "hidden",
+                    });
+                }
+                if (chevron) gsap.set(chevron, { rotation: targetRotation });
+                return;
+            }
+
+            const wasCollapsed = prevCollapsedRef.current;
+            prevCollapsedRef.current = isCollapsed;
+
+            if (reducedMotion) {
+                if (isCollapsed) {
+                    gsap.set(body, {
+                        height: 0,
+                        autoAlpha: 0,
+                        paddingBottom: 0,
+                        overflow: "hidden",
+                    });
+                } else {
+                    gsap.set(body, { clearProps: "all" });
+                }
+                if (chevron) gsap.set(chevron, { rotation: targetRotation });
+                return;
+            }
+
+            if (chevron) {
+                gsap.to(chevron, {
+                    rotation: targetRotation,
+                    duration: 0.28,
+                    ease: "power2.out",
+                    overwrite: "auto",
+                });
+            }
+
+            if (isCollapsed) {
+                gsap.to(body, {
+                    height: 0,
+                    autoAlpha: 0,
+                    paddingBottom: 0,
+                    duration: 0.34,
+                    ease: "power2.inOut",
+                    overwrite: "auto",
+                });
+            } else if (wasCollapsed) {
+                gsap.set(body, {
+                    height: "auto",
+                    autoAlpha: 1,
+                    paddingBottom: 16,
+                });
+                const targetHeight = body.scrollHeight;
+                gsap.fromTo(
+                    body,
+                    {
+                        height: 0,
+                        autoAlpha: 0,
+                        paddingBottom: 0,
+                    },
+                    {
+                        height: targetHeight,
+                        autoAlpha: 1,
+                        paddingBottom: 16,
+                        duration: 0.36,
+                        ease: "power2.out",
+                        overwrite: "auto",
+                        clearProps: "height,paddingBottom,opacity,visibility",
+                    }
+                );
+            } else {
+                gsap.set(body, { clearProps: "all" });
+            }
+        },
+        { scope: panelRef, dependencies: [isCollapsed, sheetState] }
     );
 
     if (!isSummaryOpen || !product) return null;
@@ -198,16 +320,88 @@ export default function ConfigurationSummary({
 
                 "
             >
-                <header className="flex shrink-0 items-center gap-2 px-4 pb-3 pt-4 md:px-5">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white bg-linear-to-b from-white to-[#f5dce0] text-[#bc111d] shadow-[0_2px_0_#d4b9bd]">
-                        <Box size={19} aria-hidden="true" />
-                    </span>
-                    <h2 className="text-lg font-bold tracking-tight text-slate-900">
-                        Configuration Summary
-                    </h2>
+                <header className="shrink-0">
+                    {onCycleSheetState ? (
+                        <button
+                            type="button"
+                            onClick={onCycleSheetState}
+                            aria-expanded={!isCollapsed}
+                            aria-controls="summary-options-body"
+                            aria-label={
+                                sheetState === "collapsed"
+                                    ? "Expand Configuration Summary sheet"
+                                    : sheetState === "partial"
+                                      ? "Fully expand Configuration Summary sheet"
+                                      : "Collapse Configuration Summary sheet"
+                            }
+                            className={`
+                                flex w-full flex-col px-3.5 text-left
+                                focus-visible:outline-2 focus-visible:outline-offset-[-2px]
+                                focus-visible:outline-[#bd101c] md:hidden
+                                ${isCollapsed ? "pb-2 pt-1.5" : "pb-3 pt-2"}
+                            `}
+                        >
+                            <span
+                                aria-hidden="true"
+                                className="mx-auto mb-1.5 block h-1 w-9 rounded-full bg-slate-300/90"
+                            />
+                            <div className="flex w-full items-center justify-between gap-2.5">
+                            <div className="flex items-center gap-2">
+                                <span
+                                    className={`grid shrink-0 place-items-center rounded-xl border border-white bg-linear-to-b from-white to-[#f5dce0] text-[#bc111d] shadow-[0_2px_0_#d4b9bd] ${
+                                        isCollapsed ? "size-7" : "size-8"
+                                    }`}
+                                >
+                                    <Box size={isCollapsed ? 15 : 17} aria-hidden="true" />
+                                </span>
+                                <h2
+                                    className={`font-bold tracking-tight text-slate-900 ${
+                                        isCollapsed ? "text-base" : "text-lg"
+                                    }`}
+                                >
+                                    Configuration Summary
+                                </h2>
+                            </div>
+
+                            <span
+                                aria-hidden="true"
+                                className={`
+                                    inline-flex shrink-0 items-center justify-center
+                                    rounded-full border border-slate-200/90 bg-white/90
+                                    text-slate-700 shadow-sm
+                                    ${isCollapsed ? "h-8 w-8" : "h-9 w-9"}
+                                `}
+                            >
+                                <span ref={chevronRef} className="inline-flex">
+                                    <ChevronDown size={isCollapsed ? 17 : 19} strokeWidth={2.2} />
+                                </span>
+                            </span>
+                            </div>
+                        </button>
+                    ) : null}
+
+                    <div
+                        className={`${onCycleSheetState ? "hidden md:flex" : "flex"} items-center gap-2 px-4 pb-3 pt-4 md:px-5`}
+                    >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white bg-linear-to-b from-white to-[#f5dce0] text-[#bc111d] shadow-[0_2px_0_#d4b9bd]">
+                            <Box size={19} aria-hidden="true" />
+                        </span>
+                        <h2 className="text-lg font-bold tracking-tight text-slate-900">
+                            Configuration Summary
+                        </h2>
+                    </div>
                 </header>
 
-                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 pb-4 md:px-5">
+                <div
+                    ref={bodyRef}
+                    id="summary-options-body"
+                    aria-hidden={isCollapsed}
+                    className={`min-h-0 overflow-hidden px-4 md:flex-1 md:space-y-4 md:overflow-y-auto md:px-5 md:pb-4 ${
+                        isCollapsed
+                            ? "flex-none space-y-0 pb-0"
+                            : "flex-1 space-y-4 overflow-y-auto pb-4"
+                    }`}
+                >
                     <section data-summary-item>
                         <h3 className="mb-2 text-xs font-bold text-slate-900">
                             Base Product
@@ -351,44 +545,63 @@ export default function ConfigurationSummary({
                     )}
                 </div>
 
-                <footer className="grid shrink-0 grid-cols-2 items-stretch gap-2 border-t border-[#d1d4dc] bg-linear-to-b from-[#f3f4f7] to-[#e4e6eb] px-4 pb-4 pt-3 min-[380px]:grid-cols-3 md:px-5">
-                    <button
-                        type="button"
-                        onClick={handleEdit}
-                        disabled={actionsDisabled}
-                        className={secondaryButton}
-                    >
-                        <SlidersHorizontal size={15} className="shrink-0" aria-hidden="true" />
-                        <span>Edit</span>
-                    </button>
+                <footer
+                    className={`shrink-0 border-t border-[#d1d4dc] bg-linear-to-b from-[#f3f4f7] to-[#e4e6eb] md:space-y-0 md:px-5 md:pb-4 md:pt-3 ${
+                        isCollapsed
+                            ? "space-y-1.5 px-3.5 pb-2.5 pt-1.5"
+                            : "px-4 pb-3 pt-2.5"
+                    }`}
+                >
+                    {isCollapsed && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f9dfe2] px-2.5 py-1.5 shadow-sm md:hidden">
+                            <p className="whitespace-nowrap text-xs font-bold text-slate-900">
+                                Estimated total
+                            </p>
+                            <span className="text-sm font-bold tabular-nums text-[#b8131a]">
+                                {totalText}
+                            </span>
+                        </div>
+                    )}
 
-                    <button
-                        type="button"
-                        onClick={onViewInAR}
-                        disabled={actionsDisabled}
-                        className={primaryButton}
-                    >
-                        {isPreparingAR ? (
-                            <LoaderCircle size={15} className="shrink-0 animate-spin" aria-hidden="true" />
-                        ) : (
-                            <Smartphone size={15} className="shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{isPreparingAR ? "Preparing AR…" : "View in AR"}</span>
-                    </button>
+                    <div className="grid grid-cols-2 items-stretch gap-1.5 min-[380px]:grid-cols-3 md:gap-2">
+                        <button
+                            type="button"
+                            onClick={handleEdit}
+                            disabled={actionsDisabled}
+                            className={secondaryButton}
+                        >
+                            <SlidersHorizontal size={13} className="shrink-0 md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            <span>Edit</span>
+                        </button>
 
-                    <button
-                        type="button"
-                        onClick={handleShare}
-                        disabled={actionsDisabled}
-                        className={`${secondaryButton} col-span-2 min-[380px]:col-span-1`}
-                    >
-                        {isSaving ? (
-                            <LoaderCircle size={15} className="shrink-0 animate-spin" aria-hidden="true" />
-                        ) : (
-                            <Share2 size={15} className="shrink-0" aria-hidden="true" />
-                        )}
-                        <span>{isSaving ? "Saving…" : "Save & Share"}</span>
-                    </button>
+                        <button
+                            type="button"
+                            onClick={onViewInAR}
+                            disabled={actionsDisabled}
+                            className={primaryButton}
+                        >
+                            {isPreparingAR ? (
+                                <LoaderCircle size={13} className="shrink-0 animate-spin md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            ) : (
+                                <Smartphone size={13} className="shrink-0 md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            )}
+                            <span>{isPreparingAR ? "Preparing…" : "View in AR"}</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={handleShare}
+                            disabled={actionsDisabled}
+                            className={`${secondaryButton} col-span-2 min-[380px]:col-span-1`}
+                        >
+                            {isSaving ? (
+                                <LoaderCircle size={13} className="shrink-0 animate-spin md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            ) : (
+                                <Share2 size={13} className="shrink-0 md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            )}
+                            <span>{isSaving ? "Saving…" : "Save & Share"}</span>
+                        </button>
+                    </div>
                 </footer>
             </div>
         </aside>

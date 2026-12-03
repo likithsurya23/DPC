@@ -26,10 +26,10 @@ export default function AccessoryItem({
                 }
             `}
         >
-            <div className="flex items-center gap-2 px-3">
+            <div className="flex items-center gap-1.5 px-2.5 md:gap-2 md:px-3">
                 <label
                     className={`
-                        flex min-h-11 min-w-0 flex-1 items-center gap-2
+                        flex min-h-9 min-w-0 flex-1 items-center gap-1.5 md:min-h-11 md:gap-2
                         ${disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"}
                     `}
                 >
@@ -39,12 +39,12 @@ export default function AccessoryItem({
                         checked={selected}
                         disabled={disabled}
                         onChange={() => onToggle(accessory.id)}
-                        className="h-4 w-4 shrink-0 accent-[#d71920] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920]"
+                        className="h-3.5 w-3.5 shrink-0 accent-[#d71920] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920] md:h-4 md:w-4"
                     />
 
                     <AccessoryThumbnail accessoryId={accessory.id} />
 
-                    <span className="min-w-0 break-words text-sm font-semibold leading-tight text-slate-900">
+                    <span className="min-w-0 break-words text-xs font-semibold leading-tight text-slate-900 md:text-sm">
                         {accessory.name}
                     </span>
                 </label>
@@ -56,20 +56,21 @@ export default function AccessoryItem({
                     aria-controls={descriptionId}
                     onClick={() => setShowInfo((value) => !value)}
                     className={`
-                        flex h-10 w-10 shrink-0 items-center justify-center
+                        flex h-8 w-8 shrink-0 items-center justify-center
                         rounded-full transition-colors hover:bg-white
                         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d71920]
+                        md:h-10 md:w-10
                         ${showInfo ? "text-[#d71920]" : "text-slate-500"}
                     `}
                 >
-                    <Info size={16} aria-hidden="true" />
+                    <Info size={14} className="md:h-4 md:w-4" aria-hidden="true" />
                 </button>
             </div>
 
             <p
                 id={descriptionId}
                 hidden={!showInfo}
-                className="border-t border-black/5 px-3 py-2 text-xs leading-relaxed text-slate-600"
+                className="border-t border-black/5 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600 md:px-3 md:py-2 md:text-xs md:leading-relaxed"
             >
                 {accessory.description || "Compatible optional accessory."}
             </p>

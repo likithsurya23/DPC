@@ -84,15 +84,15 @@ export default function AccessoryList({
     ];
 
     return (
-        <div className="space-y-4">
+        <div className="space-y-2.5 md:space-y-4">
             {groups.filter((group) => group.items.length > 0).map((group) => (
-                <fieldset key={group.title} className="min-w-0 space-y-2">
-                    <legend className="text-sm font-bold text-slate-900">
+                <fieldset key={group.title} className="min-w-0 space-y-1.5 md:space-y-2">
+                    <legend className="text-xs font-bold text-slate-900 md:text-sm">
                         {group.title}
                     </legend>
 
                     {group.description && (
-                        <p className="text-xs text-slate-500">
+                        <p className="text-[11px] text-slate-500 md:text-xs">
                             {group.description}
                         </p>
                     )}

@@ -4,7 +4,7 @@ export function BaseModelThumbnail() {
     return (
         <svg
             viewBox="0 0 64 56"
-            className="h-12 w-14 shrink-0"
+            className="h-9 w-10 shrink-0 md:h-12 md:w-14"
             aria-hidden="true"
         >
             {/* Top document feeder */}
@@ -29,7 +29,7 @@ export default function AccessoryThumbnail({ accessoryId }) {
             return (
                 <svg
                     viewBox="0 0 64 42"
-                    className="h-9 w-12 shrink-0"
+                    className="h-7 w-9 shrink-0 md:h-9 md:w-12"
                     aria-hidden="true"
                 >
                     <polygon points="8,20 40,10 56,16 24,27" fill="#9ca3af" />
@@ -43,7 +43,7 @@ export default function AccessoryThumbnail({ accessoryId }) {
             return (
                 <svg
                     viewBox="0 0 64 42"
-                    className="h-9 w-12 shrink-0"
+                    className="h-7 w-9 shrink-0 md:h-9 md:w-12"
                     aria-hidden="true"
                 >
                     <polygon points="12,18 40,10 52,16 24,25" fill="#6b7280" />
@@ -57,7 +57,7 @@ export default function AccessoryThumbnail({ accessoryId }) {
             return (
                 <svg
                     viewBox="0 0 64 42"
-                    className="h-9 w-12 shrink-0"
+                    className="h-7 w-9 shrink-0 md:h-9 md:w-12"
                     aria-hidden="true"
                 >
                     <polygon points="10,12 22,17 22,20 10,15" fill="#4b5563" />
@@ -72,7 +72,7 @@ export default function AccessoryThumbnail({ accessoryId }) {
             return (
                 <svg
                     viewBox="0 0 64 42"
-                    className="h-9 w-12 shrink-0"
+                    className="h-7 w-9 shrink-0 md:h-9 md:w-12"
                     aria-hidden="true"
                 >
                     <polygon points="18,12 36,7 48,11 30,16" fill="#d1d5db" />
@@ -89,7 +89,7 @@ export default function AccessoryThumbnail({ accessoryId }) {
             return (
                 <svg
                     viewBox="0 0 64 42"
-                    className="h-9 w-12 shrink-0"
+                    className="h-7 w-9 shrink-0 md:h-9 md:w-12"
                     aria-hidden="true"
                 >
                     <polygon points="10,17 34,11 54,16 30,22" fill="#e5e7eb" />
