@@ -88,7 +88,8 @@ export default function Navigation() {
                         className={getButtonClassName({
                             size: "compact",
                             active: isActive,
-                            className: "min-h-10 px-2.5 text-xs sm:min-h-9 sm:px-4",
+                            className:
+                                "min-h-[30px] whitespace-nowrap px-2 py-1 text-[10.5px] min-[375px]:px-2.5 md:min-h-9 md:px-4 md:text-xs",
                         })}
                     >
                         <Icon aria-hidden="true" size={14} strokeWidth={2.1} />

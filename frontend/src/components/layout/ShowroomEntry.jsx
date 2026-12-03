@@ -199,41 +199,41 @@ function ShowroomLoadingScreen({ progress, isFadingOut }) {
             aria-hidden={isFadingOut}
             className={`
                 fixed inset-0 z-50 flex items-center justify-center
-                bg-[#ffffff] px-6 select-none
+                bg-[#ffffff] px-4 select-none sm:px-6
                 transition-opacity duration-[450ms] ease-out
                 motion-reduce:transition-none
                 ${isFadingOut ? "pointer-events-none opacity-0" : "opacity-100"}
                 ${montserrat.className}
             `}
         >
-            <div className="w-full max-w-[440px]">
-                <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:text-left">
+            <div className="w-full max-w-[260px] sm:max-w-[440px]">
+                <div className="flex flex-row items-center justify-between gap-1.5 text-left sm:gap-3">
                     <div className="min-w-0 shrink">
-                        <div className="text-[26px] font-black leading-none tracking-[0.01em] text-[#d71920] sm:text-[28px]">
+                        <div className="text-[clamp(14px,3.9vw,17px)] font-black leading-none tracking-[0.01em] text-[#d71920] sm:text-[28px]">
                             {APP_CONFIG.brand}
                         </div>
-                        <p className="mt-1 text-[10.5px] font-medium text-[#171717] sm:whitespace-nowrap">
+                        <p className="mt-0.5 whitespace-nowrap text-[clamp(6px,1.65vw,7px)] font-medium text-[#171717] sm:mt-1 sm:text-[10.5px]">
                             Software Development India Pvt Ltd
                         </p>
                     </div>
 
                     <div
                         aria-hidden="true"
-                        className="hidden h-9 w-[1px] shrink-0 bg-[#9ca3af] sm:block"
+                        className="h-5 w-[1px] shrink-0 bg-[#9ca3af] sm:h-9"
                     />
 
                     <div className="min-w-0 shrink">
-                        <p className="text-[17px] font-extrabold leading-tight text-[#171717] sm:whitespace-nowrap sm:text-[19px]">
+                        <p className="whitespace-nowrap text-[clamp(9.5px,2.7vw,12px)] font-extrabold leading-tight text-[#171717] sm:text-[19px]">
                             How we move you.
                         </p>
-                        <p className="mt-1 flex flex-wrap items-center justify-center gap-1.5 text-[8.5px] font-semibold uppercase tracking-[0.12em] text-[#24282e] sm:flex-nowrap sm:justify-start sm:whitespace-nowrap">
+                        <p className="mt-0.5 flex flex-nowrap items-center justify-start gap-1 whitespace-nowrap text-[clamp(5px,1.4vw,6px)] font-semibold uppercase tracking-[0.05em] text-[#24282e] sm:mt-1 sm:gap-1.5 sm:text-[8.5px] sm:tracking-[0.12em]">
                             <span>CREATE</span>
                             <svg
                                 width="6"
                                 height="7"
                                 viewBox="0 0 7 8"
                                 aria-hidden="true"
-                                className="shrink-0 fill-[#171717]"
+                                className="h-[4px] w-[4px] shrink-0 fill-[#171717] sm:h-[7px] sm:w-[6px]"
                             >
                                 <path d="M0 0.5L7 4L0 7.5V0.5Z" />
                             </svg>
@@ -248,7 +248,7 @@ function ShowroomLoadingScreen({ progress, isFadingOut }) {
                     aria-valuemin={0}
                     aria-valuemax={100}
                     aria-valuenow={roundedProgress}
-                    className="mt-4 h-[6px] w-full overflow-hidden rounded-[2px] bg-[#171717]"
+                    className="mt-2 h-[3px] w-full overflow-hidden rounded-full bg-[#171717] sm:mt-4 sm:h-[6px] sm:rounded-[2px]"
                 >
                     <div
                         className="h-full bg-[#d71920]"
