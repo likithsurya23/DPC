@@ -17,34 +17,99 @@ import SceneLoader from "@/components/three/SceneLoader";
 
 import ShowroomEnvironment from "./ShowroomEnvironment";
 
+const MAX_AUTO_RETRIES = 2;
+const RETRY_DELAYS_MS = [800, 1600];
+
 class ModelErrorBoundary extends Component {
     state = {
         hasError: false,
+        retryCount: 0,
+        isAutoRetrying: false,
     };
+
+    retryTimerId = null;
 
     static getDerivedStateFromError() {
         return { hasError: true };
     }
 
     componentDidCatch(error) {
-        console.error("Product loading failed:", error);
-    }
+        console.error("Product loading failed:", error?.message || error, {
+            modelURLs: this.props.modelURLs,
+            attempt: this.state.retryCount + 1,
+        });
 
-    componentDidUpdate(previousProps) {
-        if (
-            this.state.hasError &&
-            previousProps.modelSelectionKey !== this.props.modelSelectionKey
-        ) {
-            this.setState({ hasError: false });
+        if (this.state.retryCount < MAX_AUTO_RETRIES) {
+            this.scheduleAutoRetry();
         }
     }
 
+    componentDidUpdate(previousProps) {
+        if (previousProps.modelSelectionKey !== this.props.modelSelectionKey) {
+            this.clearRetryTimer();
+            if (
+                this.state.hasError ||
+                this.state.retryCount > 0 ||
+                this.state.isAutoRetrying
+            ) {
+                this.setState({
+                    hasError: false,
+                    retryCount: 0,
+                    isAutoRetrying: false,
+                });
+            }
+        }
+    }
+
+    componentWillUnmount() {
+        this.clearRetryTimer();
+    }
+
+    clearRetryTimer() {
+        if (this.retryTimerId !== null) {
+            clearTimeout(this.retryTimerId);
+            this.retryTimerId = null;
+        }
+    }
+
+    scheduleAutoRetry() {
+        this.clearRetryTimer();
+        const delayMs =
+            RETRY_DELAYS_MS[this.state.retryCount] ??
+            RETRY_DELAYS_MS[RETRY_DELAYS_MS.length - 1];
+
+        this.setState({ isAutoRetrying: true });
+
+        this.retryTimerId = setTimeout(() => {
+            this.retryTimerId = null;
+            if (Array.isArray(this.props.modelURLs) && this.props.modelURLs.length) {
+                useGLTF.clear(this.props.modelURLs);
+            }
+            this.setState((prev) => ({
+                hasError: false,
+                isAutoRetrying: false,
+                retryCount: prev.retryCount + 1,
+            }));
+        }, delayMs);
+    }
+
     retry = () => {
-        useGLTF.clear(this.props.modelURLs);
-        this.setState({ hasError: false });
+        this.clearRetryTimer();
+        if (Array.isArray(this.props.modelURLs) && this.props.modelURLs.length) {
+            useGLTF.clear(this.props.modelURLs);
+        }
+        this.setState({
+            hasError: false,
+            retryCount: 0,
+            isAutoRetrying: false,
+        });
     };
 
     render() {
+        if (this.state.isAutoRetrying) {
+            return null;
+        }
+
         if (this.state.hasError) {
             return (
                 <Html center>

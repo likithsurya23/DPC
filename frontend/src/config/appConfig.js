@@ -28,25 +28,24 @@ export function isLoopbackUrl(url) {
     }
 }
 
-function resolveBrowserOrigin(fallbackPort) {
+function resolveBrowserOrigin() {
     if (typeof window === "undefined") {
         return "";
     }
 
-    if (!fallbackPort || !isLoopbackUrl(window.location.origin)) {
-        return window.location.origin;
-    }
-
-    return `${window.location.protocol}//${window.location.hostname}:${fallbackPort}`;
+    return window.location.origin;
 }
 
-function preferTunnelOriginOverLoopback(configuredUrl) {
-    if (
-        typeof window !== "undefined" &&
-        isLoopbackUrl(configuredUrl) &&
-        !isLoopbackUrl(window.location.origin)
-    ) {
-        return window.location.origin;
+function resolveProxyOrRemoteUrl(configuredUrl) {
+    if (!configuredUrl) {
+        return "";
+    }
+
+    // In the browser, prefer Next.js same-origin rewrites (/api/v1 and /assets)
+    // whenever the configured URL is a loopback address so localhost,
+    // Cloudflare Tunnel, Vercel, and Render proxies all work without CORS issues.
+    if (typeof window !== "undefined" && isLoopbackUrl(configuredUrl)) {
+        return "";
     }
 
     return configuredUrl;
@@ -55,47 +54,57 @@ function preferTunnelOriginOverLoopback(configuredUrl) {
 export function resolveApiBaseUrl() {
     const explicitBase = trimEnv(process.env.NEXT_PUBLIC_API_BASE_URL);
     if (explicitBase) {
-        const resolved = preferTunnelOriginOverLoopback(explicitBase);
-        const cleanBase = resolved.replace(/\/+$/, "");
-        return resolved === explicitBase
-            ? cleanBase
-            : `${cleanBase}/api/v1`;
+        const resolved = resolveProxyOrRemoteUrl(explicitBase);
+        if (resolved) {
+            return resolved.replace(/\/+$/, "");
+        }
     }
 
     const apiRoot = trimEnv(process.env.NEXT_PUBLIC_API_URL);
     if (apiRoot) {
-        const resolved = preferTunnelOriginOverLoopback(apiRoot);
-        const cleanRoot = resolved.replace(/\/+$/, "");
-        return cleanRoot.endsWith("/api/v1")
-            ? cleanRoot
-            : `${cleanRoot}/api/v1`;
+        const resolved = resolveProxyOrRemoteUrl(apiRoot);
+        if (resolved) {
+            const cleanRoot = resolved.replace(/\/+$/, "");
+            return cleanRoot.endsWith("/api/v1")
+                ? cleanRoot
+                : `${cleanRoot}/api/v1`;
+        }
     }
 
-    const browserOrigin = resolveBrowserOrigin(5000);
-    return browserOrigin ? `${browserOrigin}/api/v1` : "";
+    const browserOrigin = resolveBrowserOrigin();
+    return browserOrigin ? `${browserOrigin}/api/v1` : "/api/v1";
 }
 
 export function resolveAssetBaseUrl() {
     const explicitAsset = trimEnv(process.env.NEXT_PUBLIC_ASSET_BASE_URL);
     if (explicitAsset) {
-        return preferTunnelOriginOverLoopback(explicitAsset).replace(/\/+$/, "");
+        const resolved = resolveProxyOrRemoteUrl(explicitAsset);
+        if (resolved) {
+            return resolved.replace(/\/+$/, "");
+        }
     }
 
     const apiRoot = trimEnv(process.env.NEXT_PUBLIC_API_URL);
     if (apiRoot) {
-        return preferTunnelOriginOverLoopback(apiRoot)
-            .replace(/\/api\/v1\/?$/i, "")
-            .replace(/\/+$/, "");
+        const resolved = resolveProxyOrRemoteUrl(apiRoot);
+        if (resolved) {
+            return resolved
+                .replace(/\/api\/v1\/?$/i, "")
+                .replace(/\/+$/, "");
+        }
     }
 
     const explicitBase = trimEnv(process.env.NEXT_PUBLIC_API_BASE_URL);
     if (explicitBase) {
-        return preferTunnelOriginOverLoopback(explicitBase)
-            .replace(/\/api\/v1\/?$/i, "")
-            .replace(/\/+$/, "");
+        const resolved = resolveProxyOrRemoteUrl(explicitBase);
+        if (resolved) {
+            return resolved
+                .replace(/\/api\/v1\/?$/i, "")
+                .replace(/\/+$/, "");
+        }
     }
 
-    return resolveBrowserOrigin(5000);
+    return resolveBrowserOrigin();
 }
 
 export function resolveAppUrl() {
@@ -135,5 +144,11 @@ export const APP_CONFIG = {
         assetUrl: resolveAssetBaseUrl(),
         appUrl: resolveAppUrl(),
         timeout: Number(process.env.NEXT_PUBLIC_API_TIMEOUT || 15000),
+    },
+
+    ar: {
+        clientSideExport:
+            trimEnv(process.env.NEXT_PUBLIC_CLIENT_AR_EXPORT).toLowerCase() ===
+            "true",
     },
 };

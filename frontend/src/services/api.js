@@ -71,11 +71,11 @@ export async function apiRequest(
         return response.json();
     } catch (error) {
         if (error?.name !== "AbortError") {
-            console.error("[API] Request failed:", {
-                url,
-                status: error?.status ?? null,
-                message: error?.message ?? String(error),
-            });
+            const statusLabel = error?.status ?? "NETWORK";
+            const message = error?.message ?? String(error);
+            console.error(
+                `[API] Request failed [${statusLabel}] ${url}: ${message}`
+            );
         }
         throw error;
     } finally {

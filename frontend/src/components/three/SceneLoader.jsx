@@ -2,12 +2,15 @@
 
 import { useContext, useEffect, useState } from "react";
 import { context as fiberContext } from "@react-three/fiber";
-import { useProgress } from "@react-three/drei";
 import { LoaderCircle } from "lucide-react";
+
+import { useThreeLoadingProgress } from "@/hooks/useThreeLoadingProgress";
 
 export default function SceneLoader() {
     const isInsideCanvas = !!useContext(fiberContext);
-    const { active, progress } = useProgress();
+    const { active, progress } = useThreeLoadingProgress({
+        enabled: !isInsideCanvas,
+    });
     const [lingered, setLingered] = useState(false);
 
     useEffect(() => {

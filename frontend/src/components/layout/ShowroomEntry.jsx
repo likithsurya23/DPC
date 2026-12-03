@@ -11,9 +11,9 @@ import {
 } from "react";
 import { Montserrat } from "next/font/google";
 import { useRouter } from "next/navigation";
-import { useProgress } from "@react-three/drei";
 
 import { APP_CONFIG } from "@/config/appConfig";
+import { useThreeLoadingProgress } from "@/hooks/useThreeLoadingProgress";
 
 const montserrat = Montserrat({
     subsets: ["latin"],
@@ -40,7 +40,8 @@ export default function ShowroomEntry({ children }) {
     const [displayProgress, setDisplayProgress] = useState(0);
     const [isFadingOut, setIsFadingOut] = useState(false);
 
-    const { active: threeActive, progress: threeProgress } = useProgress();
+    const { active: threeActive, progress: threeProgress } =
+        useThreeLoadingProgress();
     const liveThreeRef = useRef({ active: false, progress: 0, pending: false });
 
     useEffect(() => {
