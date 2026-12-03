@@ -29,5 +29,6 @@ export const envConfig = {
     assetsRoute: process.env.ASSETS_ROUTE || "/assets",
     mongoUri: process.env.MONGODB_URI || "",
     mongoDbName: process.env.MONGODB_DB_NAME || "dpc",
+    assemblyVersion: process.env.ASSEMBLY_VERSION || "1.0.0",
 };
 

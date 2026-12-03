@@ -1,15 +1,6 @@
-import mongoose from "mongoose";
-
-import { envConfig } from "../config/env.js";
-
-const { MongoClient } = mongoose.mongo;
+import Configuration from "../models/Configuration.js";
 
 const SAFE_CONFIGURATION_ID = /^[a-zA-Z0-9_-]{8,128}$/;
-const COLLECTION_NAME = "configurations";
-
-let sharedClient = null;
-let sharedClientPromise = null;
-const ensuredIndexDatabases = new Set();
 
 export function redactMongoCredentials(message) {
     return String(message || "").replace(
@@ -22,114 +13,87 @@ export function isValidSavedConfigurationId(id) {
     return typeof id === "string" && SAFE_CONFIGURATION_ID.test(id);
 }
 
-function resolveMongoConfig(dbNameOverride) {
-    const uri = process.env.MONGODB_URI || envConfig.mongoUri;
-    if (!uri) {
-        throw new Error("Missing MONGODB_URI environment variable.");
+function serializeConfigurationDoc(doc) {
+    if (!doc) {
+        return null;
     }
 
-    const dbName =
-        (typeof dbNameOverride === "string" && dbNameOverride.trim()) ||
-        process.env.MONGODB_DB_NAME ||
-        envConfig.mongoDbName ||
-        "dpc";
+    const accessoryAssetVersions =
+        doc.accessoryAssetVersions instanceof Map
+            ? Object.fromEntries(doc.accessoryAssetVersions.entries())
+            : { ...(doc.accessoryAssetVersions || {}) };
 
-    return { uri, dbName };
+    return {
+        configurationId: doc.configurationId,
+        productId: doc.productId,
+        accessoryIds: Array.isArray(doc.accessoryIds) ? doc.accessoryIds : [],
+        productAssetVersion: doc.productAssetVersion,
+        accessoryAssetVersions,
+        assemblyVersion: doc.assemblyVersion,
+        createdAt:
+            doc.createdAt instanceof Date
+                ? doc.createdAt.toISOString()
+                : doc.createdAt,
+    };
 }
 
-async function getSharedClient(uri) {
-    if (sharedClient) {
-        return sharedClient;
-    }
-
-    if (!sharedClientPromise) {
-        const client = new MongoClient(uri, {
-            serverSelectionTimeoutMS: 10000,
-        });
-
-        sharedClientPromise = client
-            .connect()
-            .then((connected) => {
-                sharedClient = connected;
-                return connected;
-            })
-            .catch((error) => {
-                sharedClientPromise = null;
-                sharedClient = null;
-                throw error;
-            });
-    }
-
-    return sharedClientPromise;
-}
-
-export async function getConfigurationsCollection({
-    dbName: dbNameOverride,
-    ensureIndex = true,
-} = {}) {
-    const { uri, dbName } = resolveMongoConfig(dbNameOverride);
-    const client = await getSharedClient(uri);
-    const collection = client.db(dbName).collection(COLLECTION_NAME);
-
-    if (ensureIndex && !ensuredIndexDatabases.has(dbName)) {
-        await collection.createIndex(
-            { configurationId: 1 },
-            { unique: true, name: "uniq_configuration_id" }
-        );
-        ensuredIndexDatabases.add(dbName);
-    }
-
-    return collection;
-}
-
-export async function closeConfigurationRepositoryClient() {
-    ensuredIndexDatabases.clear();
-    const client = sharedClient;
-    sharedClient = null;
-    sharedClientPromise = null;
-
-    if (client) {
-        await client.close();
-    }
-}
-
-export async function saveConfigurationRecord(record, options = {}) {
+export async function saveConfigurationRecord(record) {
     if (!isValidSavedConfigurationId(record?.configurationId)) {
         throw new Error("Invalid configuration ID.");
     }
 
-    const documentToInsert = { ...record };
+    const insertDocument = {
+        configurationId: record.configurationId,
+        productId: record.productId,
+        accessoryIds: Array.isArray(record.accessoryIds)
+            ? [...record.accessoryIds]
+            : [],
+        productAssetVersion: record.productAssetVersion,
+        accessoryAssetVersions: record.accessoryAssetVersions || {},
+        assemblyVersion: record.assemblyVersion,
+        createdAt: record.createdAt ? new Date(record.createdAt) : new Date(),
+    };
 
     try {
-        const collection = await getConfigurationsCollection(options);
-        await collection.insertOne({ ...documentToInsert });
-        return documentToInsert;
+        const doc = await Configuration.findOneAndUpdate(
+            { configurationId: insertDocument.configurationId },
+            { $setOnInsert: insertDocument },
+            {
+                upsert: true,
+                returnDocument: "after",
+                lean: true,
+            }
+        );
+
+        return serializeConfigurationDoc(doc);
     } catch (error) {
+        if (error?.code === 11000) {
+            const existing = await Configuration.findOne(
+                { configurationId: insertDocument.configurationId },
+                { _id: 0 }
+            ).lean();
+            if (existing) {
+                return serializeConfigurationDoc(existing);
+            }
+        }
+
         const safeError = new Error(redactMongoCredentials(error?.message));
         safeError.code = error?.code;
-        if (error?.code === 11000) {
-            safeError.statusCode = 409;
-            safeError.status = 409;
-        }
         throw safeError;
     }
 }
 
-export async function findConfigurationRecordById(
-    configurationId,
-    options = {}
-) {
+export async function findConfigurationRecordById(configurationId) {
     if (!isValidSavedConfigurationId(configurationId)) {
         return null;
     }
 
     try {
-        const collection = await getConfigurationsCollection(options);
-        const record = await collection.findOne(
+        const record = await Configuration.findOne(
             { configurationId },
-            { projection: { _id: 0 } }
-        );
-        return record || null;
+            { _id: 0 }
+        ).lean();
+        return serializeConfigurationDoc(record);
     } catch (error) {
         const safeError = new Error(redactMongoCredentials(error?.message));
         safeError.code = error?.code;

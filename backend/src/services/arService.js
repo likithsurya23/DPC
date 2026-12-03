@@ -10,7 +10,7 @@ export async function prepareARConfiguration({
     accessoryIds = [],
 }) {
     const { product, accessories, orderedAccessoryIds } =
-        validateAndResolveConfiguration({ productId, accessoryIds });
+        await validateAndResolveConfiguration({ productId, accessoryIds });
 
     return generateGLB(product, accessories, orderedAccessoryIds);
 }

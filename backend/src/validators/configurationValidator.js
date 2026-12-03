@@ -1,4 +1,5 @@
-import { loadCatalog, normalizePrice } from "../config/arConfig.js";
+import { normalizePrice } from "../config/arConfig.js";
+import { getCatalogProductById } from "../repositories/catalogRepository.js";
 
 function validationError(message) {
     const error = new Error(message);
@@ -46,25 +47,21 @@ export function calculateAuthoritativePricing(
     };
 }
 
-export function validateAndResolveConfiguration({
+export async function validateAndResolveConfiguration({
     productId,
     accessoryIds = [],
 } = {}) {
-    const { catalogProducts, arProducts, arAccessories } = loadCatalog();
-
-    if (
-        typeof productId !== "string" ||
-        !Object.hasOwn(arProducts, productId)
-    ) {
+    if (typeof productId !== "string" || !productId.trim()) {
         throw validationError("Invalid product.");
     }
 
-    const arProduct = arProducts[productId];
-    const catalogProduct = catalogProducts.find(
-        (item) => item.id === productId
-    );
+    const catalogProduct = await getCatalogProductById(productId.trim());
+    if (!catalogProduct) {
+        throw validationError("Invalid product.");
+    }
+
     const maxAccessories =
-        typeof catalogProduct?.maxAccessories === "number" &&
+        typeof catalogProduct.maxAccessories === "number" &&
         catalogProduct.maxAccessories > 0
             ? catalogProduct.maxAccessories
             : 5;
@@ -76,42 +73,77 @@ export function validateAndResolveConfiguration({
     ) {
         throw validationError("Invalid accessories.");
     }
+
     const catalogAccessoryById = new Map(
-        (catalogProduct?.accessories || []).map((item) => [item.id, item])
+        (catalogProduct.accessories || []).map((item) => [item.id, item])
     );
 
     const uniqueIds = [...new Set(accessoryIds)];
+    const uniqueSet = new Set(uniqueIds);
     const exclusiveGroups = new Set();
 
     for (const id of uniqueIds) {
-        if (
-            !arProduct.accessories.includes(id) ||
-            !Object.hasOwn(arAccessories, id)
-        ) {
+        if (!catalogAccessoryById.has(id)) {
             throw validationError(`Unsupported accessory: ${id}`);
         }
 
-        const accessory = arAccessories[id];
+        const accessory = catalogAccessoryById.get(id);
+
         if (accessory.exclusiveGroup) {
             if (exclusiveGroups.has(accessory.exclusiveGroup)) {
                 throw validationError("Conflicting accessory selection.");
             }
             exclusiveGroups.add(accessory.exclusiveGroup);
         }
+
+        for (const requiredId of accessory.requires || []) {
+            if (!uniqueSet.has(requiredId)) {
+                throw validationError(
+                    `Accessory ${id} requires ${requiredId}.`
+                );
+            }
+        }
+
+        for (const excludedId of accessory.excludes || []) {
+            if (uniqueSet.has(excludedId)) {
+                throw validationError(
+                    `Accessory ${id} is incompatible with ${excludedId}.`
+                );
+            }
+        }
     }
 
     const accessories = [];
     const catalogAccessories = [];
     const orderedAccessoryIds = [];
+    const accessoryAssetVersions = {};
 
     // Preserve a consistent part order matching product definition.
-    for (const id of arProduct.accessories) {
-        if (uniqueIds.includes(id)) {
-            accessories.push(arAccessories[id]);
-            catalogAccessories.push(catalogAccessoryById.get(id));
-            orderedAccessoryIds.push(id);
+    for (const item of catalogProduct.accessories || []) {
+        if (uniqueSet.has(item.id)) {
+            accessories.push({
+                file: item.file,
+                exclusiveGroup: item.exclusiveGroup,
+                position: item.position || [0, 0, 0],
+                rotation: item.rotation || [0, 0, 0],
+                scale: item.scale ?? 1,
+                modelVersion: item.modelVersion || "1.0.0",
+            });
+            catalogAccessories.push(item);
+            orderedAccessoryIds.push(item.id);
+            accessoryAssetVersions[item.id] = item.modelVersion || "1.0.0";
         }
     }
+
+    const arProduct = {
+        id: catalogProduct.id,
+        name: catalogProduct.name,
+        file: catalogProduct.file,
+        rotation: catalogProduct.rotation || [0, 0, 0],
+        scale: catalogProduct.scale ?? 1,
+        accessories: catalogProduct.accessoryIds || [],
+        modelVersion: catalogProduct.modelVersion || "1.0.0",
+    };
 
     const pricing = calculateAuthoritativePricing(
         catalogProduct,
@@ -124,6 +156,8 @@ export function validateAndResolveConfiguration({
         accessories,
         catalogAccessories,
         orderedAccessoryIds,
+        productAssetVersion: catalogProduct.modelVersion || "1.0.0",
+        accessoryAssetVersions,
         pricing,
     };
 }
