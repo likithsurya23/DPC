@@ -7,6 +7,17 @@ import { LoaderCircle } from "lucide-react";
 
 export default function SceneLoader() {
     const isInsideCanvas = !!useContext(fiberContext);
+
+    // If rendered inside a Three.js Canvas, return null before subscribing to useProgress
+    // so synchronous LoadingManager events during useGLTF render never update state mid-render.
+    if (isInsideCanvas) {
+        return null;
+    }
+
+    return <SceneLoaderOverlay />;
+}
+
+function SceneLoaderOverlay() {
     const { active, progress } = useProgress();
     const [lingered, setLingered] = useState(false);
 
@@ -19,11 +30,6 @@ export default function SceneLoader() {
         const timer = setTimeout(() => setLingered(false), 300);
         return () => clearTimeout(timer);
     }, [active]);
-
-    // If rendered inside a Three.js Canvas, return null so no HTML or nested React root is mounted/unmounted in WebGL
-    if (isInsideCanvas) {
-        return null;
-    }
 
     if (!active && !lingered) {
         return null;

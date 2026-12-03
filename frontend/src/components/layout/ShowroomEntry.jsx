@@ -40,16 +40,22 @@ export default function ShowroomEntry({ children }) {
     const [displayProgress, setDisplayProgress] = useState(0);
     const [isFadingOut, setIsFadingOut] = useState(false);
 
-    const { active: threeActive, progress: threeProgress } = useProgress();
     const liveThreeRef = useRef({ active: false, progress: 0, pending: false });
 
+    const handleThreeProgress = useCallback(
+        (threeActive, threeProgress) => {
+            liveThreeRef.current = {
+                active: threeActive,
+                progress: threeProgress,
+                pending,
+            };
+        },
+        [pending]
+    );
+
     useEffect(() => {
-        liveThreeRef.current = {
-            active: threeActive,
-            progress: threeProgress,
-            pending,
-        };
-    }, [threeActive, threeProgress, pending]);
+        liveThreeRef.current.pending = pending;
+    }, [pending]);
 
     const clearTimers = useCallback(() => {
         window.cancelAnimationFrame(rafRef.current);
@@ -178,13 +184,26 @@ export default function ShowroomEntry({ children }) {
             </div>
 
             {entryActive && (
-                <ShowroomLoadingScreen
-                    progress={isFadingOut ? 100 : displayProgress}
-                    isFadingOut={isFadingOut}
-                />
+                <>
+                    <ThreeProgressTracker onProgress={handleThreeProgress} />
+                    <ShowroomLoadingScreen
+                        progress={isFadingOut ? 100 : displayProgress}
+                        isFadingOut={isFadingOut}
+                    />
+                </>
             )}
         </EntryContext.Provider>
     );
+}
+
+function ThreeProgressTracker({ onProgress }) {
+    const { active, progress } = useProgress();
+
+    useEffect(() => {
+        onProgress(active, progress);
+    }, [active, onProgress, progress]);
+
+    return null;
 }
 
 function ShowroomLoadingScreen({ progress, isFadingOut }) {

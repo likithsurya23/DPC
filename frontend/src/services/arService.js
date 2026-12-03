@@ -91,6 +91,7 @@ export async function getARConfiguration(
             {
                 signal,
                 cache: "no-store",
+                expectedStatuses: [404, 410],
                 headers: {
                     "Cache-Control": "no-cache",
                 },
@@ -105,12 +106,21 @@ export async function getARConfiguration(
 
         return normalizeARConfiguration(configuration);
     } catch (error) {
-        if (error?.name !== "AbortError") {
-            console.error("[AR] Failed to retrieve AR configuration:", {
-                configurationId,
-                status: error?.status ?? null,
-                message: error?.message ?? String(error),
-            });
+        const isExpectedARState =
+            error?.name === "AbortError" ||
+            error?.status === 404 ||
+            error?.status === 410 ||
+            error?.code === "INVALID_AR_LINK" ||
+            error?.code === "QR_EXPIRED";
+
+        if (!isExpectedARState) {
+            console.error(
+                `[AR] Failed to retrieve AR configuration (${error?.status ?? "network"}): ${error?.message ?? String(error)}`,
+                {
+                    configurationId,
+                    status: error?.status ?? null,
+                }
+            );
         }
         throw error;
     }

@@ -196,7 +196,7 @@ async function readLocalSessions() {
 
 function enqueueLocalSessionTask(task) {
     const run = localSessionQueue.then(task, task);
-    localSessionQueue = run.catch(() => {});
+    localSessionQueue = run.catch(() => { });
     return run;
 }
 

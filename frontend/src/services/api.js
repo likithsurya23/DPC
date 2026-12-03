@@ -7,6 +7,7 @@ export async function apiRequest(
     const {
         signal,
         headers,
+        expectedStatuses = [],
         ...requestOptions
     } = options;
 
@@ -75,12 +76,17 @@ export async function apiRequest(
 
         return response.json();
     } catch (error) {
-        if (error?.name !== "AbortError") {
-            console.error("[API] Request failed:", {
-                url,
-                status: error?.status ?? null,
-                message: error?.message ?? String(error),
-            });
+        const isExpected =
+            error?.name === "AbortError" ||
+            expectedStatuses.includes(error?.status);
+        if (!isExpected) {
+            console.error(
+                `[API] Request failed (${error?.status ?? "network"}): ${error?.message ?? String(error)}`,
+                {
+                    url,
+                    status: error?.status ?? null,
+                }
+            );
         }
         throw error;
     } finally {
