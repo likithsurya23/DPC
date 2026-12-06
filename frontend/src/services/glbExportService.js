@@ -26,9 +26,18 @@ function isExportBlobURL(url) {
     return typeof url === "string" && url.startsWith("blob:");
 }
 
+function isUrlInExportCache(blobURL) {
+    for (const entry of exportCache.values()) {
+        if (entry?.blobURL === blobURL) return true;
+    }
+    return false;
+}
+
 export function retainExportedBlobURL(blobURL) {
     if (!isExportBlobURL(blobURL)) return;
-    pendingRevokeBlobs.delete(blobURL);
+    if (isUrlInExportCache(blobURL)) {
+        pendingRevokeBlobs.delete(blobURL);
+    }
     activeBlobRefCounts.set(blobURL, (activeBlobRefCounts.get(blobURL) || 0) + 1);
 }
 
@@ -79,6 +88,7 @@ function releasePartUrls(urls) {
             }
         }
     }
+    trimPartSceneCache();
 }
 
 function disposeOrDeferPartScene(url, scene) {
@@ -107,9 +117,6 @@ function trimExportCache(protectedSignature = "") {
     for (const [key, entry] of exportCache.entries()) {
         if (exportCache.size <= MAX_EXPORT_CACHE) break;
         if (key === protectedSignature) continue;
-        if (entry?.blobURL && (activeBlobRefCounts.get(entry.blobURL) || 0) > 0) {
-            continue;
-        }
         exportCache.delete(key);
         revokeOrDeferBlobURL(entry?.blobURL);
     }
@@ -397,10 +404,13 @@ export async function assembleAndExportPrinterGLB({
                 bounds: assembled.size,
             };
 
-            if (cacheGeneration === generationAtStart) {
-                exportCache.set(signature, entry);
-                trimExportCache(signature);
+            if (cacheGeneration !== generationAtStart) {
+                URL.revokeObjectURL(exported.blobURL);
+                throw createAbortError("GLB export cache cleared during export.");
             }
+
+            exportCache.set(signature, entry);
+            trimExportCache(signature);
 
             if (process.env.NODE_ENV !== "production") {
                 console.info("[AR-GLB-Export] Client-side GLB ready:", {
@@ -425,7 +435,9 @@ export async function assembleAndExportPrinterGLB({
     try {
         return await exportPromise;
     } finally {
-        inFlightExports.delete(signature);
+        if (inFlightExports.get(signature) === exportPromise) {
+            inFlightExports.delete(signature);
+        }
     }
 }
 

@@ -21,6 +21,7 @@ function materialUsesSecondaryUV(material) {
         material.metalnessMap,
         material.normalMap,
         material.aoMap,
+        material.lightMap,
         material.emissiveMap,
         material.alphaMap,
     ].filter(Boolean);
@@ -216,6 +217,11 @@ function getMaterialDedupeKey(mat) {
         mat.envMapIntensity ?? 1,
         mat.emissive?.getHexString() || "",
         mat.emissiveIntensity ?? 1,
+        mat.envMap?.uuid || "",
+        mat.envMapRotation?.x ?? 0,
+        mat.envMapRotation?.y ?? 0,
+        mat.envMapRotation?.z ?? 0,
+        mat.envMapRotation?.order || "XYZ",
         mat.map?.uuid || "",
         mat.roughnessMap?.uuid || "",
         mat.metalnessMap?.uuid || "",
@@ -332,18 +338,35 @@ export function optimizeSceneForMobileAR(
     // Dispose original oversized source textures that are no longer referenced anywhere in root.
     if (replacedSourceTextures.size > 0) {
         const activeTextureIds = new Set();
+        const activeBitmaps = new Set();
         root.traverse((node) => {
             if (!node.isMesh) return;
             for (const mat of [node.material].flat()) {
                 if (!mat) continue;
                 for (const val of Object.values(mat)) {
-                    if (val?.isTexture) activeTextureIds.add(val.uuid);
+                    if (val?.isTexture) {
+                        activeTextureIds.add(val.uuid);
+                        if (
+                            typeof ImageBitmap !== "undefined" &&
+                            val.image instanceof ImageBitmap
+                        ) {
+                            activeBitmaps.add(val.image);
+                        }
+                    }
                 }
             }
         });
         for (const [srcId, srcTexture] of replacedSourceTextures.entries()) {
             if (!activeTextureIds.has(srcId)) {
+                const bitmap =
+                    typeof ImageBitmap !== "undefined" &&
+                    srcTexture.image instanceof ImageBitmap
+                        ? srcTexture.image
+                        : null;
                 srcTexture.dispose();
+                if (bitmap && !activeBitmaps.has(bitmap)) {
+                    bitmap.close?.();
+                }
             }
         }
     }
