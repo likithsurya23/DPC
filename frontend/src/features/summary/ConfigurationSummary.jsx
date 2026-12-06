@@ -61,7 +61,8 @@ export default function ConfigurationSummary({
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState("");
 
-    const { bodyRef, chevronRef, headerTouchProps } = useMobileBottomSheet({
+    const { bodyRef, chevronRef, isMobileViewport, headerTouchProps } =
+        useMobileBottomSheet({
         scopeRef: panelRef,
         isExpanded,
         paddingTop: 0,
@@ -287,7 +288,7 @@ export default function ConfigurationSummary({
                 <div
                     ref={bodyRef}
                     id="summary-options-body"
-                    aria-hidden={isCollapsed}
+                    aria-hidden={isMobileViewport && isCollapsed}
                     className={`min-h-0 overflow-hidden px-4 md:flex-1 md:space-y-4 md:overflow-y-auto md:px-5 md:pb-4 ${
                         isCollapsed
                             ? "flex-none space-y-0 pb-0"

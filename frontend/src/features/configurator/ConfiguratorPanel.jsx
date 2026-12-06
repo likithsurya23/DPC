@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowRight, ChevronDown, RotateCcw, Settings } from "lucide-react";
@@ -48,19 +48,11 @@ export default function ConfiguratorPanel({
     onReviewConfiguration,
 }) {
     const isCollapsed = !isExpanded;
-    const [isMobileViewport, setIsMobileViewport] = useState(false);
-
-    useEffect(() => {
-        const media = window.matchMedia("(max-width: 767px)");
-        const sync = () => setIsMobileViewport(media.matches);
-        sync();
-        media.addEventListener("change", sync);
-        return () => media.removeEventListener("change", sync);
-    }, []);
     const panelRef = useRef(null);
     const productId = product?.id;
 
-    const { bodyRef, chevronRef, headerTouchProps } = useMobileBottomSheet({
+    const { bodyRef, chevronRef, isMobileViewport, headerTouchProps } =
+        useMobileBottomSheet({
         scopeRef: panelRef,
         isExpanded,
         paddingTop: 4,

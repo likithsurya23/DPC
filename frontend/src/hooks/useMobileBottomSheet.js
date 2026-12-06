@@ -37,6 +37,7 @@ export function useMobileBottomSheet({
             const nextMobile = window.innerWidth < DESKTOP_BREAKPOINT_PX;
             setIsMobileViewport(nextMobile);
             if (!nextMobile && bodyRef.current) {
+                gsap.killTweensOf([bodyRef.current, chevronRef.current].filter(Boolean));
                 gsap.set(bodyRef.current, { clearProps: "all" });
                 if (chevronRef.current) {
                     gsap.set(chevronRef.current, { clearProps: "transform" });
@@ -58,6 +59,7 @@ export function useMobileBottomSheet({
             if (!isMobileViewport) {
                 prevMobileRef.current = false;
                 prevExpandedRef.current = isExpanded;
+                gsap.killTweensOf([body, chevron].filter(Boolean));
                 gsap.set(body, { clearProps: "all" });
                 if (chevron) gsap.set(chevron, { clearProps: "transform" });
                 return;
@@ -218,6 +220,7 @@ export function useMobileBottomSheet({
     return {
         bodyRef,
         chevronRef,
+        isMobileViewport,
         headerTouchProps: {
             onTouchStart: handleTouchStart,
             onTouchEnd: handleTouchEnd,
