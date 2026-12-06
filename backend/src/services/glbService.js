@@ -6,9 +6,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { Document, NodeIO } from "@gltf-transform/core";
 
 import {
-    mergeDocuments,
-    unpartition,
     center,
+    dedup,
+    mergeDocuments,
+    prune,
+    unpartition,
 } from "@gltf-transform/functions";
 
 import {
@@ -234,6 +236,8 @@ export async function generateGLB(product, accessories, accessoryIds = []) {
 
     await document.transform(
         unpartition(),
+        dedup(),
+        prune(),
 
         // Center horizontally and ground the assembly.
         center({ pivot: "below" })
@@ -283,32 +287,49 @@ export async function getGeneratedConfiguration(id) {
         const metadata = JSON.parse(content);
         const iosURL = await ensureUsdzExists(id, glbPath);
 
+        const hasStoredProductId = Boolean(metadata.productId);
+        const hasStoredAccessoryIds = Array.isArray(metadata.accessoryIds);
         let fallbackRecord = null;
-        if (!metadata.productId || !Array.isArray(metadata.accessoryIds)) {
+        let lookupSucceeded = false;
+
+        if (!hasStoredProductId || !hasStoredAccessoryIds) {
             try {
                 fallbackRecord = await findConfigurationRecordById(id);
+                lookupSucceeded = Boolean(fallbackRecord);
             } catch {
                 fallbackRecord = null;
+                lookupSucceeded = false;
             }
         }
+
+        const resolvedProductId = hasStoredProductId
+            ? metadata.productId
+            : lookupSucceeded
+              ? fallbackRecord.productId || ""
+              : undefined;
+
+        const resolvedAccessoryIds = hasStoredAccessoryIds
+            ? [...metadata.accessoryIds]
+            : lookupSucceeded && Array.isArray(fallbackRecord?.accessoryIds)
+              ? [...fallbackRecord.accessoryIds]
+              : undefined;
 
         const normalized = {
             ...metadata,
             configurationId: metadata.configurationId || id,
-            productId: metadata.productId || fallbackRecord?.productId || "",
-            accessoryIds: Array.isArray(metadata.accessoryIds)
-                ? [...metadata.accessoryIds]
-                : Array.isArray(fallbackRecord?.accessoryIds)
-                  ? [...fallbackRecord.accessoryIds]
-                  : [],
             modelURL: buildGeneratedAssetURL("glb", `${id}.glb`),
             iosURL: iosURL || metadata.iosURL,
         };
+        if (resolvedProductId !== undefined) {
+            normalized.productId = resolvedProductId;
+        }
+        if (resolvedAccessoryIds !== undefined) {
+            normalized.accessoryIds = resolvedAccessoryIds;
+        }
 
         if (
             !metadata.iosURL ||
-            !metadata.productId ||
-            !Array.isArray(metadata.accessoryIds)
+            (lookupSucceeded && (!hasStoredProductId || !hasStoredAccessoryIds))
         ) {
             await writeFile(metadataPath, JSON.stringify(normalized));
         }

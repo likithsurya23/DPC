@@ -55,16 +55,33 @@ app.use(
 
 app.use(express.json());
 
-// Serve GLB/USDZ models and other assets with explicit AR MIME types
+// Serve GLB/USDZ models and other assets with explicit AR MIME types and CDN/browser cache headers
 app.use(
     envConfig.assetsRoute,
     express.static(path.join(__dirname, "../assets"), {
+        etag: true,
+        lastModified: true,
+        acceptRanges: true,
         setHeaders(res, filePath) {
-            if (filePath.endsWith(".usdz")) {
+            const normalizedPath = filePath.replace(/\\/g, "/");
+            if (normalizedPath.endsWith(".usdz")) {
                 res.setHeader("Content-Type", "model/vnd.usdz+zip");
-            } else if (filePath.endsWith(".glb")) {
+            } else if (normalizedPath.endsWith(".glb")) {
                 res.setHeader("Content-Type", "model/gltf-binary");
             }
+
+            if (normalizedPath.includes("/models/generated/")) {
+                res.setHeader(
+                    "Cache-Control",
+                    "public, max-age=31536000, immutable"
+                );
+            } else {
+                res.setHeader(
+                    "Cache-Control",
+                    "public, max-age=86400, stale-while-revalidate=604800"
+                );
+            }
+            res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
         },
     })
 );
