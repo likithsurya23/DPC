@@ -1,8 +1,12 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Montserrat } from "next/font/google";
 import { usePathname } from "next/navigation";
+import { useGSAP } from "@gsap/react";
+import gsap from "gsap";
+
+gsap.registerPlugin(useGSAP);
 
 import { APP_CONFIG } from "@/config/appConfig";
 import { useARLoaderStore } from "@/stores/useARLoaderStore";
@@ -59,6 +63,23 @@ function ARLoaderRouteWatcher() {
 
 export default function ARPreviewLoader() {
     const active = useARLoaderStore((state) => state.active);
+    const loaderRef = useRef(null);
+
+    useGSAP(
+        () => {
+            const el = loaderRef.current;
+            if (!active || !el) return;
+            if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+                return;
+            }
+            gsap.fromTo(
+                el,
+                { opacity: 0 },
+                { opacity: 1, duration: 0.25, ease: "power2.out" }
+            );
+        },
+        { dependencies: [active] }
+    );
 
     if (!active) {
         return null;
@@ -71,6 +92,7 @@ export default function ARPreviewLoader() {
             </Suspense>
 
             <div
+                ref={loaderRef}
                 role="status"
                 aria-live="polite"
                 aria-label="Preparing AR preview"

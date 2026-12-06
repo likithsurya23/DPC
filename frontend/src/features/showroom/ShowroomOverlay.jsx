@@ -20,6 +20,7 @@ import {
 import Button, { getButtonClassName } from "@/components/ui/Button";
 import BrandLogo from "@/components/layout/BrandLogo";
 import Navigation from "@/components/layout/Navigation";
+import { useRouteTransition } from "@/components/layout/ShowroomEntry";
 import { APP_CONFIG } from "@/config/appConfig";
 import ProductList from "@/features/catalogue/ProductList";
 import ConfiguratorPanel from "@/features/configurator/ConfiguratorPanel";
@@ -304,6 +305,7 @@ function SavedConfigurationHydrator({ onLoadError }) {
 
 export default function ShowroomOverlay({ canvas = null }) {
     const router = useRouter();
+    const routeTransition = useRouteTransition();
     const queryClient = useQueryClient();
     const overlayRef = useRef(null);
     const prepareAbortRef = useRef(null);
@@ -389,14 +391,15 @@ export default function ShowroomOverlay({ canvas = null }) {
             const elements = overlay.querySelectorAll("[data-overlay-enter]");
             if (!elements.length) return;
 
+            gsap.killTweensOf(elements);
             gsap.fromTo(
                 elements,
-                { opacity: 0, y: 12 },
+                { opacity: 0, y: 10 },
                 {
                     opacity: 1,
                     y: 0,
-                    duration: 0.45,
-                    stagger: 0.06,
+                    duration: 0.34,
+                    stagger: 0.04,
                     ease: "power3.out",
                     clearProps: "opacity,transform",
                 }
@@ -446,6 +449,12 @@ export default function ShowroomOverlay({ canvas = null }) {
         }
         setIsPreparingAR(false);
     }, []);
+
+    useEffect(() => {
+        if (isSummaryOpen) {
+            routeTransition?.prefetch?.(`${APP_CONFIG.routes.ar}/preview`);
+        }
+    }, [isSummaryOpen, routeTransition]);
 
     useEffect(() => {
         return () => {
@@ -615,6 +624,15 @@ export default function ShowroomOverlay({ canvas = null }) {
             <header className="showroom-header">
                 <Link
                     href={APP_CONFIG.routes.home}
+                    onClick={(event) => {
+                        if (routeTransition?.navigate) {
+                            event.preventDefault();
+                            routeTransition.navigate(APP_CONFIG.routes.home);
+                        }
+                    }}
+                    onMouseEnter={() =>
+                        routeTransition?.prefetch?.(APP_CONFIG.routes.home)
+                    }
                     className="
                         pointer-events-auto min-w-0 truncate rounded-sm select-none
                         text-[13px] font-bold tracking-[-0.03em] text-[#24282e]

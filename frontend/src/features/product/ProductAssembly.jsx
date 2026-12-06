@@ -49,7 +49,10 @@ export default function ProductAssembly({
         [product, accessories]
     );
 
-    const modelURLs = parts.map((part) => part.modelURL);
+    const modelURLs = useMemo(
+        () => parts.map((part) => part.modelURL),
+        [parts]
+    );
     const loadedModels = useGLTF(modelURLs);
 
     const { model, partNodes, baseBounds, partBoundsById, size } = useMemo(() => {
@@ -184,6 +187,11 @@ export default function ProductAssembly({
         };
     }, [isConfiguring, isReviewing, partNodes, parts, product.id]);
 
+    const selectedAccessoryIds = useMemo(
+        () => accessories.map((part) => part.id),
+        [accessories]
+    );
+
     return (
         <group position={[0, 0, 0]}>
             <primitive object={model} dispose={null} />
@@ -191,7 +199,7 @@ export default function ProductAssembly({
             <HotspotList
                 bounds={baseBounds}
                 partBoundsById={partBoundsById}
-                selectedAccessoryIds={accessories.map((part) => part.id)}
+                selectedAccessoryIds={selectedAccessoryIds}
                 isConfiguring={isConfiguring}
                 isReviewing={isReviewing}
                 assemblyModel={model}

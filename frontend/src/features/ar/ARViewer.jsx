@@ -22,6 +22,7 @@ import {
 
 import Navigation from "@/components/layout/Navigation";
 import BrandLogo from "@/components/layout/BrandLogo";
+import { useRouteTransition } from "@/components/layout/ShowroomEntry";
 import ModelViewer from "./ModelViewer";
 import ARQRCode from "./ARQRCode";
 
@@ -149,6 +150,7 @@ function getLocalDeviceConfiguration() {
 
 export default function ARViewer({ configurationId, configuredAppUrl = "", fontClassName = "" }) {
     const router = useRouter();
+    const routeTransition = useRouteTransition();
     const queryClient = useQueryClient();
     const containerRef = useRef(null);
     const qrSheetRef = useRef(null);
@@ -406,13 +408,18 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                 arNotice: notice,
             });
 
-            if (replace) {
+            if (routeTransition?.navigate) {
+                routeTransition.navigate(APP_CONFIG.routes.showroom, {
+                    replace,
+                    waitForThree: true,
+                });
+            } else if (replace) {
                 router.replace(APP_CONFIG.routes.showroom);
             } else {
                 router.push(APP_CONFIG.routes.showroom);
             }
         },
-        [router]
+        [routeTransition, router]
     );
 
     const isExpiredError =
@@ -611,6 +618,15 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
             >
                 <Link
                     href={APP_CONFIG.routes.home}
+                    onClick={(event) => {
+                        if (routeTransition?.navigate) {
+                            event.preventDefault();
+                            routeTransition.navigate(APP_CONFIG.routes.home);
+                        }
+                    }}
+                    onMouseEnter={() =>
+                        routeTransition?.prefetch?.(APP_CONFIG.routes.home)
+                    }
                     className="
                         pointer-events-auto min-w-0 truncate rounded-sm select-none
                         text-xs font-bold tracking-[-0.03em] text-[#24282e]

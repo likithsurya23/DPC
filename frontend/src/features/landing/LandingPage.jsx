@@ -2,9 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { useShowroomEntry } from "@/components/layout/ShowroomEntry";
-
-
+import { useGLTF } from "@react-three/drei";
+import {
+    useRouteTransition,
+    useShowroomEntry,
+} from "@/components/layout/ShowroomEntry";
+import { APP_CONFIG } from "@/config/appConfig";
+import { SHOWROOM_CONFIG } from "@/config/showroomConfig";
 
 import HeroContent from "./HeroContent";
 import { WebGLFallback } from "./ShowroomScene";
@@ -39,6 +43,7 @@ function detectWebGLSupport() {
 
 export default function LandingPage({ fontClassName = "" }) {
     const enterShowroom = useShowroomEntry();
+    const routeTransition = useRouteTransition();
     const containerRef = useRef(null);
 
     const [viewportMode, setViewportMode] = useState("desktop");
@@ -62,6 +67,14 @@ export default function LandingPage({ fontClassName = "" }) {
         const frame = requestAnimationFrame(() => {
             updateViewport();
             setWebglSupported(detectWebGLSupport());
+            routeTransition?.prefetch?.(APP_CONFIG.routes.showroom);
+            try {
+                if (SHOWROOM_CONFIG.product?.modelURL) {
+                    useGLTF.preload(SHOWROOM_CONFIG.product.modelURL);
+                }
+            } catch {
+                // Ignore preload errors
+            }
         });
 
         const motionQuery = window.matchMedia(
@@ -88,7 +101,7 @@ export default function LandingPage({ fontClassName = "" }) {
             window.removeEventListener("resize", handleResize);
             motionQuery.removeEventListener("change", handleMotionChange);
         };
-    }, []);
+    }, [routeTransition]);
 
     const layoutConfig = useMemo(
         () =>

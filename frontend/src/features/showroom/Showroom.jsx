@@ -4,6 +4,8 @@ import { useRef } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 
+import { useRouteTransition } from "@/components/layout/ShowroomEntry";
+
 import ShowroomCanvas from "./ShowroomCanvas";
 import ShowroomOverlay from "./ShowroomOverlay";
 
@@ -11,6 +13,10 @@ gsap.registerPlugin(useGSAP);
 
 export default function Showroom({ fontClassName = "" }) {
     const containerRef = useRef(null);
+    const routeTransition = useRouteTransition();
+    const isRouteTransitioningRef = useRef(
+        Boolean(routeTransition?.isTransitioning)
+    );
 
     useGSAP(
         () => {
@@ -18,7 +24,7 @@ export default function Showroom({ fontClassName = "" }) {
                 typeof window !== "undefined" &&
                 window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-            if (reducedMotion) {
+            if (reducedMotion || isRouteTransitioningRef.current) {
                 gsap.set("[data-showroom-veil]", { autoAlpha: 0 });
                 return;
             }
@@ -28,8 +34,8 @@ export default function Showroom({ fontClassName = "" }) {
                 { autoAlpha: 1 },
                 {
                     autoAlpha: 0,
-                    duration: 0.6,
-                    ease: "power2.out",
+                    duration: 0.36,
+                    ease: "power3.out",
                 }
             );
         },

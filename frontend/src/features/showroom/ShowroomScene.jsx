@@ -1,6 +1,7 @@
 "use client";
 
-import { Component, Suspense } from "react";
+import { Component, Suspense, useEffect } from "react";
+import { useThree } from "@react-three/fiber";
 import { Html, useGLTF } from "@react-three/drei";
 
 import Button from "@/components/ui/Button";
@@ -176,6 +177,31 @@ function ProductStation({ product }) {
     );
 }
 
+function PreviewCaptureHandler() {
+    const { gl, scene, camera } = useThree();
+
+    useEffect(() => {
+        const handleCapture = (event) => {
+            const resolve = event?.detail?.resolve;
+            if (typeof resolve !== "function") return;
+
+            try {
+                gl.render(scene, camera);
+                const dataUrl = gl.domElement.toDataURL("image/jpeg", 0.92);
+                resolve(dataUrl);
+            } catch {
+                resolve("");
+            }
+        };
+
+        window.addEventListener("dpc:capture-preview", handleCapture);
+        return () =>
+            window.removeEventListener("dpc:capture-preview", handleCapture);
+    }, [camera, gl, scene]);
+
+    return null;
+}
+
 export default function ShowroomScene() {
     const { products, isLoading } = useProducts();
 
@@ -191,6 +217,7 @@ export default function ShowroomScene() {
             <ProductStudioLighting position={[0, 0, 0]} />
             <IsolatedLightingRenderer />
             <CameraControls />
+            <PreviewCaptureHandler />
 
             <Suspense fallback={null}>
                 <ShowroomEnvironment showBackdrop={showBackdrop} />

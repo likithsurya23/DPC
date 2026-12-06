@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { useGLTF } from "@react-three/drei";
 import { Info } from "lucide-react";
 
 import AccessoryThumbnail from "./AccessoryThumbnail";
@@ -15,8 +16,19 @@ export default function AccessoryItem({
     const descriptionId = useId();
     const [showInfo, setShowInfo] = useState(false);
 
+    const preloadAccessoryModel = () => {
+        if (!accessory?.modelURL) return;
+        try {
+            useGLTF.preload(accessory.modelURL);
+        } catch {
+            // Ignore preload errors
+        }
+    };
+
     return (
         <div
+            onMouseEnter={preloadAccessoryModel}
+            onFocus={preloadAccessoryModel}
             className={`
                 rounded-xl border transition-colors
                 shadow-[inset_0_1px_0_white,0_3px_4px_#0f172a22]

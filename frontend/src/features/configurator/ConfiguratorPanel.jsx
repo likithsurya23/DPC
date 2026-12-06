@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useGLTF } from "@react-three/drei";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowRight, ChevronDown, RotateCcw, Settings } from "lucide-react";
@@ -80,6 +81,30 @@ export default function ConfiguratorPanel({
             initializeConfiguration(productId);
         }
     }, [configuredProductId, initializeConfiguration, productId]);
+
+    // Preload accessory GLBs on idle so mobile/tablet taps attach without Suspense stalls
+    useEffect(() => {
+        if (!availableAccessories?.length) return;
+
+        const preloadAll = () => {
+            availableAccessories.forEach((acc) => {
+                if (!acc?.modelURL) return;
+                try {
+                    useGLTF.preload(acc.modelURL);
+                } catch {
+                    // Ignore preload errors
+                }
+            });
+        };
+
+        if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+            const idleId = window.requestIdleCallback(preloadAll, { timeout: 1200 });
+            return () => window.cancelIdleCallback(idleId);
+        }
+
+        const timerId = window.setTimeout(preloadAll, 150);
+        return () => window.clearTimeout(timerId);
+    }, [availableAccessories]);
 
     useGSAP(
         () => {
