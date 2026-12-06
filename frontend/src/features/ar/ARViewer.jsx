@@ -224,6 +224,9 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
                 setSessionError(null);
 
                 if (typeof window !== "undefined" && session?.token) {
+                    useARLoaderStore
+                        .getState()
+                        .setTargetConfigurationId(session.token);
                     window.history.replaceState(
                         null,
                         "",
@@ -308,6 +311,9 @@ export default function ARViewer({ configurationId, configuredAppUrl = "", fontC
             if (isPreparedConfigId) {
                 const session = await createARSession(normalizedToken, { signal });
                 if (typeof window !== "undefined" && session?.token) {
+                    useARLoaderStore
+                        .getState()
+                        .setTargetConfigurationId(session.token);
                     window.history.replaceState(
                         null,
                         "",

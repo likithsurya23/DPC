@@ -436,19 +436,25 @@ export default function ShowroomOverlay({ canvas = null }) {
         resetHotspots,
     ]);
 
-    useEffect(() => {
-        return () => {
-            if (prepareAbortRef.current) {
-                prepareAbortRef.current.abort();
-                prepareAbortRef.current = null;
-                if (useARLoaderStore.getState().status === "preparing") {
-                    useARLoaderStore.getState().dismiss();
-                }
-            }
-        };
+    const cancelPendingARPreparation = useCallback(() => {
+        if (prepareAbortRef.current) {
+            prepareAbortRef.current.abort();
+            prepareAbortRef.current = null;
+        }
+        if (useARLoaderStore.getState().status === "preparing") {
+            useARLoaderStore.getState().dismiss();
+        }
+        setIsPreparingAR(false);
     }, []);
 
+    useEffect(() => {
+        return () => {
+            cancelPendingARPreparation();
+        };
+    }, [cancelPendingARPreparation]);
+
     function handleBackToCatalogue() {
+        cancelPendingARPreparation();
         setArError("");
         setARNotice("");
         closeConfigurator();
@@ -461,12 +467,13 @@ export default function ShowroomOverlay({ canvas = null }) {
     }
 
     const handleEditFromSummary = useCallback(() => {
+        cancelPendingARPreparation();
         setArError("");
         setARNotice("");
         setIsConfiguratorExpanded(false);
         setIsSummaryExpanded(false);
         editConfiguration();
-    }, [editConfiguration, setARNotice]);
+    }, [cancelPendingARPreparation, editConfiguration, setARNotice]);
 
     async function handleViewInAR() {
         if (

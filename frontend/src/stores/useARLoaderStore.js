@@ -22,6 +22,11 @@ export const useARLoaderStore = create((set) => ({
             preparedConfig: preparedConfig || null,
         }),
 
+    setTargetConfigurationId: (configurationId) =>
+        set({
+            targetConfigurationId: configurationId || null,
+        }),
+
     dismiss: () =>
         set({
             active: false,
