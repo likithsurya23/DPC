@@ -5,10 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
     Box,
-    Check,
     ChevronDown,
-    Copy,
-    ExternalLink,
     LoaderCircle,
     Share2,
     SlidersHorizontal,
@@ -18,7 +15,6 @@ import {
 import { getButtonClassName } from "@/components/ui/Button";
 import { ACCESSORIES } from "@/config/showroomConfig";
 import { useMobileBottomSheet } from "@/hooks/useMobileBottomSheet";
-import { saveConfiguration } from "@/services/configurationService";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import {
     calculateConfigurationEstimate,
@@ -27,6 +23,8 @@ import {
 import AccessoryThumbnail, {
     BaseModelThumbnail,
 } from "@/features/configurator/AccessoryThumbnail";
+
+import SaveShareProposalModal from "./SaveShareProposalModal";
 
 gsap.registerPlugin(useGSAP);
 
@@ -56,10 +54,7 @@ export default function ConfigurationSummary({
 }) {
     const isCollapsed = !isExpanded;
     const panelRef = useRef(null);
-    const [isSaving, setIsSaving] = useState(false);
-    const [sharedConfiguration, setSharedConfiguration] = useState(null);
-    const [copied, setCopied] = useState(false);
-    const [error, setError] = useState("");
+    const [isProposalOpen, setIsProposalOpen] = useState(false);
 
     const { bodyRef, chevronRef, isMobileViewport, headerTouchProps } =
         useMobileBottomSheet({
@@ -150,50 +145,15 @@ export default function ConfigurationSummary({
 
     const totalText = formatPrice(total, currency);
 
-    const signature = JSON.stringify([product.id, accessoryIds]);
-    const sharedURL =
-        sharedConfiguration?.signature === signature
-            ? sharedConfiguration.url
-            : "";
+    const actionsDisabled = isPreparingAR;
 
-    const actionsDisabled = isSaving || isPreparingAR;
-
-    async function handleShare() {
+    function handleShare() {
         if (actionsDisabled) return;
-
-        setIsSaving(true);
-        setSharedConfiguration(null);
-        setCopied(false);
-        setError("");
-
-        try {
-            const configuration = await saveConfiguration(product.id, accessoryIds);
-            if (!configuration?.shareURL) {
-                throw new Error("Missing configuration link.");
-            }
-            setSharedConfiguration({ signature, url: configuration.shareURL });
-        } catch (err) {
-            console.error("Configuration saving failed:", err);
-            setError("Unable to save configuration. Please try again.");
-        } finally {
-            setIsSaving(false);
-        }
-    }
-
-    async function handleCopy() {
-        try {
-            await navigator.clipboard.writeText(sharedURL);
-            setCopied(true);
-            setError("");
-        } catch {
-            setError("Unable to copy automatically. Select and copy the link below.");
-        }
+        setIsProposalOpen(true);
     }
 
     function handleEdit() {
-        setSharedConfiguration(null);
-        setCopied(false);
-        setError("");
+        setIsProposalOpen(false);
         (onEdit ?? editConfiguration)();
     }
 
@@ -387,44 +347,13 @@ export default function ConfigurationSummary({
                         </div>
                     </section>
 
-                    {sharedURL && (
-                        <section className="space-y-2 rounded-xl border border-white bg-white/70 p-3">
-                            <p role="status" className="text-xs font-semibold text-slate-800">
-                                Configuration link generated
-                            </p>
-                            <input
-                                type="text"
-                                readOnly
-                                value={sharedURL}
-                                aria-label="Configuration link"
-                                onFocus={(event) => event.currentTarget.select()}
-                                className="w-full rounded-lg border border-slate-200 bg-white p-2 text-xs text-slate-700"
-                            />
-                            <div className="grid grid-cols-1 items-stretch gap-2 min-[340px]:grid-cols-2">
-                                <button type="button" onClick={handleCopy} className={secondaryButton}>
-                                    {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                                    <span>{copied ? "Copied" : "Copy Link"}</span>
-                                </button>
-                                <a
-                                    href={sharedURL}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className={secondaryButton}
-                                >
-                                    <ExternalLink size={14} aria-hidden="true" />
-                                    <span>Open</span>
-                                </a>
-                            </div>
-                        </section>
-                    )}
-
-                    {(arError || error) && (
+                    {arError && (
                         <div
                             role="alert"
                             className="space-y-2 rounded-lg bg-red-50 p-3 text-xs text-red-700"
                         >
-                            <p>{arError || error}</p>
-                            {arError && arError !== "This QR code has expired" && (
+                            <p>{arError}</p>
+                            {arError !== "This QR code has expired" && (
                                 <button
                                     type="button"
                                     onClick={onViewInAR}
@@ -487,16 +416,25 @@ export default function ConfigurationSummary({
                             disabled={actionsDisabled}
                             className={`${secondaryButton} col-span-2 min-[380px]:col-span-1`}
                         >
-                            {isSaving ? (
-                                <LoaderCircle size={13} className="shrink-0 animate-spin md:h-[15px] md:w-[15px]" aria-hidden="true" />
-                            ) : (
-                                <Share2 size={13} className="shrink-0 md:h-[15px] md:w-[15px]" aria-hidden="true" />
-                            )}
-                            <span>{isSaving ? "Saving…" : "Save & Share"}</span>
+                            <Share2 size={13} className="shrink-0 md:h-[15px] md:w-[15px]" aria-hidden="true" />
+                            <span>Save &amp; Share</span>
                         </button>
                     </div>
                 </footer>
             </div>
+
+            {isProposalOpen && (
+                <SaveShareProposalModal
+                    open={isProposalOpen}
+                    onClose={() => setIsProposalOpen(false)}
+                    product={product}
+                    accessories={configuredAccessories}
+                    accessoryIds={accessoryIds}
+                    unitPrice={total}
+                    currency={currency}
+                    usesSamplePricing={usesSamplePricing}
+                />
+            )}
         </aside>
     );
 }
