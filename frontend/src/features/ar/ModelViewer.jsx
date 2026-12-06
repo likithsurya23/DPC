@@ -77,6 +77,7 @@ export default function ModelViewer({
     const [isQuickLookActive, setIsQuickLookActive] = useState(false);
     const usdzStateRef = useRef(usdzState);
     const usdzAttemptRef = useRef(0);
+    const activeUsdzAttemptIdRef = useRef(0);
     const [error, setError] = useState("");
     const [arStatus, setARStatus] = useState("");
 
@@ -115,9 +116,12 @@ export default function ModelViewer({
               ? modelURL
               : "";
 
+    const rawModes = arModes.split(/\s+/).filter(Boolean);
+    const requestedWebXR = device.isIOS ? false : rawModes.includes("webxr");
+
     const activeSrcURL =
         device.isAndroid &&
-        (!webxrSupported || webxrFailed) &&
+        (!requestedWebXR || !webxrSupported || webxrFailed) &&
         resolvedSceneViewerURL
             ? resolvedSceneViewerURL
             : modelURL;
@@ -140,7 +144,6 @@ export default function ModelViewer({
         if (device.isIOS) {
             return "quick-look";
         }
-        const rawModes = arModes.split(/\s+/).filter(Boolean);
         const filtered = rawModes.filter(
             (mode) =>
                 !(device.isAndroid && mode === "quick-look") &&
@@ -152,6 +155,8 @@ export default function ModelViewer({
             (device.isAndroid && isActiveSrcBlob ? "webxr" : "webxr quick-look")
         );
     })();
+    const computedModesList = computedArModes.split(/\s+/).filter(Boolean);
+    const webxrModeEnabled = computedModesList.includes("webxr");
 
     // Revoke generated USDZ object URL when superseded or unmounted.
     useEffect(() => {
@@ -175,6 +180,7 @@ export default function ModelViewer({
         if (!targetModelURL) return "";
 
         const attemptId = ++usdzAttemptRef.current;
+        activeUsdzAttemptIdRef.current = attemptId;
         setUsdzState({
             sourceURL: targetModelURL,
             status: "preparing",
@@ -205,6 +211,10 @@ export default function ModelViewer({
                 });
             }
             return "";
+        } finally {
+            if (activeUsdzAttemptIdRef.current === attemptId) {
+                activeUsdzAttemptIdRef.current = 0;
+            }
         }
     }, []);
 
@@ -215,9 +225,14 @@ export default function ModelViewer({
         }
 
         const current = usdzStateRef.current;
+        const isLivePreparing =
+            current.status === "preparing" &&
+            activeUsdzAttemptIdRef.current !== 0 &&
+            activeUsdzAttemptIdRef.current === usdzAttemptRef.current;
+
         if (
             current.sourceURL === modelURL &&
-            (current.status === "ready" || current.status === "preparing")
+            (current.status === "ready" || isLivePreparing)
         ) {
             return;
         }
@@ -460,9 +475,11 @@ export default function ModelViewer({
 
         setError("");
 
-        // 1. Prioritize coordinated WebXR floor placement on supported Android devices.
+        // 1. Prioritize coordinated WebXR floor placement on supported Android devices
+        //    when WebXR mode is enabled.
         if (
             device.isAndroid &&
+            webxrModeEnabled &&
             webxrSupported &&
             !webxrFailed &&
             webxrRef.current
@@ -583,6 +600,7 @@ export default function ModelViewer({
         resolvedSceneViewerURL,
         watchQuickLookReturn,
         webxrFailed,
+        webxrModeEnabled,
         webxrPhase,
         webxrSupported,
     ]);
@@ -605,7 +623,9 @@ export default function ModelViewer({
     const isAndroidSceneViewerReady =
         device.isAndroid && Boolean(resolvedSceneViewerURL) && canActivateAR;
     const isARSupported =
-        (device.isAndroid && (webxrSupported || isAndroidSceneViewerReady)) ||
+        (device.isAndroid &&
+            ((webxrModeEnabled && webxrSupported && !webxrFailed) ||
+                isAndroidSceneViewerReady)) ||
         (device.isIOS &&
             (canActivateAR ||
                 Boolean(effectiveIosURL) ||

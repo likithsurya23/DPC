@@ -57,6 +57,17 @@ function getErrorMeta(error) {
         };
     }
 
+    if (error?.code === "DEVICE_STORAGE_REQUIRED") {
+        return {
+            icon: AlertCircle,
+            title: "Browser Storage Required",
+            message:
+                error?.message ||
+                "Enable browser session storage before launching this AR session.",
+            retryable: false,
+        };
+    }
+
     if (error?.code === "DEVICE_LIMIT_REACHED") {
         return {
             icon: Smartphone,

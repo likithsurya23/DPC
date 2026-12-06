@@ -25,18 +25,31 @@ export function getStandaloneARClientId() {
                 return existing;
             }
         } catch {
-            // Ignore sessionStorage unavailability
+            // Checked below during persistence verification
         }
 
         if (!fallbackDeviceId) {
             fallbackDeviceId = createDeviceId();
         }
 
+        let persisted = false;
         try {
             const storage = window.sessionStorage;
-            storage?.setItem(DEVICE_STORAGE_KEY, fallbackDeviceId);
+            if (storage) {
+                storage.setItem(DEVICE_STORAGE_KEY, fallbackDeviceId);
+                persisted = storage.getItem(DEVICE_STORAGE_KEY) === fallbackDeviceId;
+            }
         } catch {
-            // Ignore sessionStorage unavailability
+            persisted = false;
+        }
+
+        if (!persisted) {
+            const err = new Error(
+                "Browser session storage must be enabled so reloading does not consume extra AR device slots."
+            );
+            err.status = 400;
+            err.code = "DEVICE_STORAGE_REQUIRED";
+            throw err;
         }
 
         return fallbackDeviceId;
