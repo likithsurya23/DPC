@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
     prepareARConfiguration,
     createARSession,
@@ -5,6 +6,21 @@ import {
     getARConfiguration,
 } from "../services/arService.js";
 import { envConfig } from "../config/env.js";
+
+function getTokenFingerprint(token) {
+    if (typeof token !== "string" || !token) return "missing";
+    return createHash("sha256").update(token).digest("hex").slice(0, 12);
+}
+
+function isLoopbackAddress(address) {
+    if (typeof address !== "string" || !address) return false;
+    const normalized = address.trim().toLowerCase().replace(/^\[|\]$/g, "");
+    return (
+        normalized === "127.0.0.1" ||
+        normalized === "::1" ||
+        normalized === "::ffff:127.0.0.1"
+    );
+}
 
 export function extractHostnameFromHostHeader(hostHeader) {
     if (typeof hostHeader !== "string") return "";
@@ -51,8 +67,16 @@ export function isSecureARTransport(req) {
         return false;
     }
 
-    const publicHost = req.hostname || req.headers?.host || "";
-    return isLoopbackHostHeader(publicHost);
+    // Only allow HTTP exception when local-dev mode is explicitly enabled AND
+    // the connection is both accepted on and originating from a loopback socket.
+    if (!envConfig.allowLocalOrigins) {
+        return false;
+    }
+
+    return (
+        isLoopbackAddress(req.socket?.localAddress) &&
+        isLoopbackAddress(req.socket?.remoteAddress)
+    );
 }
 
 function setNoStoreHeaders(res) {
@@ -65,9 +89,10 @@ function setNoStoreHeaders(res) {
 
 function sendARSessionError(res, error, token, fallbackMessage) {
     const status = error?.status || 500;
+    const tokenFingerprint = getTokenFingerprint(token);
     if (status === 410) {
         console.warn("[AR] Session unavailable:", {
-            token,
+            tokenFingerprint,
             code: error.code || "QR_EXPIRED",
         });
         return res.status(410).json({
@@ -86,7 +111,7 @@ function sendARSessionError(res, error, token, fallbackMessage) {
     }
 
     console.error("[AR] Request failed:", {
-        token,
+        tokenFingerprint,
         message: error?.message,
     });
 
@@ -173,6 +198,8 @@ export async function createSession(req, res) {
     }
 }
 
+// Unmetered preview/QR-status retrieval for the originating desktop viewer;
+// standalone mobile admission and maxDevices enforcement happen in claimSession.
 export async function getAR(req, res) {
     const { configurationId } = req.params;
     setNoStoreHeaders(res);

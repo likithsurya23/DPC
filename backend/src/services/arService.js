@@ -154,10 +154,24 @@ function orderedAccessoryIdsFallback(accessoryIds) {
     return Array.isArray(accessoryIds) ? accessoryIds : [];
 }
 
+// Desktop preview retrieval is intentionally unmetered; device admission
+// and maxDevices limits are enforced solely through claimARSession.
 export async function getARConfiguration(token) {
-    const session = await getARSessionCache().get(token);
-    assertSessionActive(session);
-    return resolveSessionAssets(session);
+    const cache = getARSessionCache();
+    const lookup = cache.getStatus
+        ? await cache.getStatus(token)
+        : { status: "active", session: await cache.get(token) };
+
+    if (lookup.status === "expired") {
+        throw arError(
+            410,
+            "QR_EXPIRED",
+            "Please scan a newly generated QR code from your configured product to start another AR experience."
+        );
+    }
+
+    assertSessionActive(lookup.session);
+    return resolveSessionAssets(lookup.session);
 }
 
 export async function claimARSession(token, { clientId } = {}) {
@@ -172,8 +186,9 @@ export async function claimARSession(token, { clientId } = {}) {
         );
     }
 
+    const cache = getARSessionCache();
     const maxDevices = getARSessionMaxDevices();
-    const result = await getARSessionCache().claim(token, normalizedClientId, {
+    const result = await cache.claim(token, normalizedClientId, {
         maxDevices,
     });
 
@@ -203,5 +218,14 @@ export async function claimARSession(token, { clientId } = {}) {
         );
     }
 
-    return resolveSessionAssets(result.session);
+    try {
+        return await resolveSessionAssets(result.session);
+    } catch (error) {
+        // Release newly admitted device slot if model resolution/export fails so
+        // transient failures never waste one of the 5 device slots.
+        if (result.newlyAdmitted && typeof cache.release === "function") {
+            await cache.release(token, normalizedClientId).catch(() => {});
+        }
+        throw error;
+    }
 }
