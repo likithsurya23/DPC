@@ -663,3 +663,4 @@ This project's source code is licensed under the [MIT License](LICENSE) (`Copyri
 
 ---
 
+**DPC-Web — Interactive product exploration, configuration, augmented reality and sales proposal generation.**
