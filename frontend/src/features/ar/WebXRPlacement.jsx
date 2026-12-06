@@ -51,6 +51,7 @@ function releaseActiveXRModel(modelURL) {
             disposeObject3DResources(entry.model);
         }
     }
+    trimPreparedCache();
 }
 
 function trimPreparedCache(activeUrl) {
@@ -63,6 +64,26 @@ function trimPreparedCache(activeUrl) {
         preparedModelCache.delete(key);
         disposeObject3DResources(model);
     }
+}
+
+function groundModelToFloor(model) {
+    model.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(model, true);
+    if (bounds.isEmpty()) {
+        return null;
+    }
+
+    const center = bounds.getCenter(new THREE.Vector3());
+    const groundedRoot = new THREE.Group();
+    groundedRoot.name = "GroundedXRModel";
+    model.position.set(
+        model.position.x - center.x,
+        model.position.y - bounds.min.y,
+        model.position.z - center.z
+    );
+    groundedRoot.add(model);
+    groundedRoot.updateMatrixWorld(true);
+    return groundedRoot;
 }
 
 async function loadAndPrepareXRModel(modelURL) {
@@ -81,24 +102,29 @@ async function loadAndPrepareXRModel(modelURL) {
     const loadPromise = xrLoader
         .loadAsync(modelURL)
         .then(({ scene: model }) => {
-            const bounds = new THREE.Box3().setFromObject(model);
-            if (bounds.isEmpty()) {
+            // Downscale heavy body textures & downgrade physical materials first,
+            // then ground the complete assembled model at exact y = 0 bottom-center.
+            optimizeSceneForMobileAR(model, {
+                maxTextureSize: 512,
+                freezeStaticMatrices: false,
+            });
+
+            const groundedModel = groundModelToFloor(model);
+            if (!groundedModel) {
                 disposeObject3DResources(model);
                 throw new Error("No renderable printer geometry.");
             }
 
-            const center = bounds.getCenter(new THREE.Vector3());
-            model.position.sub(new THREE.Vector3(center.x, bounds.min.y, center.z));
-
-            // Downscale heavy body textures & downgrade physical materials for mobile WebXR.
-            optimizeSceneForMobileAR(model, {
-                maxTextureSize: 512,
-                freezeStaticMatrices: true,
+            groundedModel.traverse((node) => {
+                if (node !== groundedModel) {
+                    node.updateMatrix();
+                    node.matrixAutoUpdate = false;
+                }
             });
 
-            preparedModelCache.set(modelURL, model);
+            preparedModelCache.set(modelURL, groundedModel);
             trimPreparedCache(modelURL);
-            return model;
+            return groundedModel;
         })
         .finally(() => {
             inFlightModelLoads.delete(modelURL);
@@ -140,6 +166,7 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
     const [phase, setPhase] = useState("idle");
     const [error, setError] = useState("");
     const [repositionError, setRepositionError] = useState("");
+    const [isRepositioning, setIsRepositioning] = useState(false);
 
     useEffect(() => {
         onSessionStartedRef.current = onSessionStarted;
@@ -365,13 +392,6 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
                 }
             };
 
-            placementRef.current = {
-                printer,
-                guide,
-                onPlaced: cancelHitSource,
-                onReposition: ensureHitSource,
-            };
-
             if (!sessionStartedEmitted) {
                 sessionStartedEmitted = true;
                 onSessionStartedRef.current?.();
@@ -382,29 +402,63 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
             const hitOrientation = new THREE.Quaternion();
             const hitUp = new THREE.Vector3();
             const targetGuidePos = new THREE.Vector3();
+            const targetFloorPos = new THREE.Vector3();
             let lastPhase = "scanning";
             let lastValidHit = false;
+
+            placementRef.current = {
+                printer,
+                guide,
+                targetFloorPos,
+                resetScan: () => {
+                    lastValidHit = false;
+                    lastPhase = "scanning";
+                    guide.visible = false;
+                },
+                onPlaced: cancelHitSource,
+                onReposition: ensureHitSource,
+            };
 
             renderer.setAnimationLoop((_time, frame) => {
                 if (frame && !printer.visible && hitSource) {
                     const space = renderer.xr.getReferenceSpace();
                     const hitResults = space ? frame.getHitTestResults(hitSource) : null;
-                    const pose = hitResults?.[0]?.getPose(space) || null;
 
                     let nextValidHit = false;
-                    if (pose) {
-                        const { position, orientation: rotation } = pose.transform;
-                        hitOrientation.set(rotation.x, rotation.y, rotation.z, rotation.w);
-                        hitUp.set(0, 1, 0).applyQuaternion(hitOrientation);
+                    if (hitResults && space) {
+                        for (const hit of hitResults) {
+                            const pose = hit.getPose(space);
+                            if (!pose) continue;
+                            const { position, orientation: rotation } = pose.transform;
+                            hitOrientation.set(rotation.x, rotation.y, rotation.z, rotation.w);
+                            hitUp.set(0, 1, 0).applyQuaternion(hitOrientation);
 
-                        if (hitUp.y > 0.85 && position.y > -1.0 && position.y < 0.75) {
-                            targetGuidePos.set(position.x, position.y + 0.005, position.z);
-                            if (lastValidHit) {
-                                guide.position.lerp(targetGuidePos, 0.45);
-                            } else {
-                                guide.position.copy(targetGuidePos);
+                            // Require nearly horizontal upward floor surface near local-floor y = 0.
+                            if (
+                                hitUp.y > 0.92 &&
+                                position.y >= -0.4 &&
+                                position.y <= 0.25
+                            ) {
+                                targetFloorPos.set(position.x, position.y, position.z);
+                                targetGuidePos.set(position.x, position.y + 0.003, position.z);
+                                if (lastValidHit) {
+                                    guide.position.x = THREE.MathUtils.lerp(
+                                        guide.position.x,
+                                        targetGuidePos.x,
+                                        0.45
+                                    );
+                                    guide.position.z = THREE.MathUtils.lerp(
+                                        guide.position.z,
+                                        targetGuidePos.z,
+                                        0.45
+                                    );
+                                    guide.position.y = targetGuidePos.y;
+                                } else {
+                                    guide.position.copy(targetGuidePos);
+                                }
+                                nextValidHit = true;
+                                break;
                             }
-                            nextValidHit = true;
                         }
                     }
 
@@ -442,10 +496,13 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
     function place() {
         const placement = placementRef.current;
         if (!placement?.guide.visible) return;
-        const { printer, guide, onPlaced } = placement;
+        const { printer, guide, targetFloorPos, onPlaced } = placement;
 
-        printer.position.copy(guide.position);
-        printer.position.y -= 0.005;
+        printer.position.set(
+            guide.position.x,
+            targetFloorPos ? targetFloorPos.y : guide.position.y - 0.003,
+            guide.position.z
+        );
         printer.visible = true;
         guide.visible = false;
         setRepositionError("");
@@ -455,19 +512,27 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
 
     async function reposition() {
         const placement = placementRef.current;
-        if (!placement) return;
+        if (!placement || isRepositioning) return;
         setRepositionError("");
-        const ready = await placement.onReposition?.();
-        if (!ready || placementRef.current !== placement) {
-            if (mountedRef.current && placementRef.current === placement) {
-                placement.printer.visible = true;
-                setPhase("placed");
-                setRepositionError("Unable to restart floor scanning.");
+        setIsRepositioning(true);
+        try {
+            const ready = await placement.onReposition?.();
+            if (!ready || placementRef.current !== placement) {
+                if (mountedRef.current && placementRef.current === placement) {
+                    placement.printer.visible = true;
+                    setPhase("placed");
+                    setRepositionError("Unable to restart floor scanning.");
+                }
+                return;
             }
-            return;
+            placement.printer.visible = false;
+            placement.resetScan?.();
+            setPhase("scanning");
+        } finally {
+            if (mountedRef.current) {
+                setIsRepositioning(false);
+            }
         }
-        placement.printer.visible = false;
-        setPhase("scanning");
     }
 
     function rotate() {
@@ -625,9 +690,14 @@ const WebXRPlacement = forwardRef(function WebXRPlacement(
                             <button
                                 type="button"
                                 className={buttonClass}
+                                disabled={isRepositioning}
                                 onClick={() => void reposition()}
                             >
-                                {repositionError ? "Retry Reposition" : "Reposition"}
+                                {isRepositioning
+                                    ? "Starting scan…"
+                                    : repositionError
+                                      ? "Retry Reposition"
+                                      : "Reposition"}
                             </button>
                         </>
                     )}
