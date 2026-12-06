@@ -659,8 +659,7 @@ git diff --cached --stat
 
 ### Maintainers and license
 
-Add authorized maintainer names and contact details before publishing. No license is asserted by this document. Confirm company policy, intellectual-property ownership and approved distribution of source code, SHARP branding, models, screenshots and proposal templates. Third-party libraries retain their respective licenses. Do not redistribute proprietary assets or customer information without authorization.
+This project's source code is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Likith D`). Third-party libraries retain their respective licenses. Confirm company policy and authorization before redistributing proprietary SHARP branding, 3D models, screenshots, or customer information.
 
 ---
 
-**DPC-Web — Interactive product exploration, configuration, augmented reality and sales proposal generation.**
