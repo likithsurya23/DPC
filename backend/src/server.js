@@ -1,4 +1,5 @@
 import app from "./app.js";
+import { resetARSessionCache } from "./cache/arSessionCache.js";
 import { connectDatabase, disconnectDatabase } from "./config/db.js";
 import { envConfig } from "./config/env.js";
 
@@ -24,6 +25,7 @@ async function shutdown(signal) {
 
     try {
         await closeServer();
+        await resetARSessionCache();
         await disconnectDatabase();
         console.info("[Server] Shutdown complete.");
         process.exit(0);

@@ -16,10 +16,16 @@ import {
 } from "@gltf-transform/extensions";
 
 import { Euler, Quaternion } from "three";
+import { envConfig } from "../config/env.js";
+import { findConfigurationRecordById } from "../repositories/configurationRepository.js";
 import {
     convertGLTFDocumentToUSDZ,
     writeUSDZFile,
 } from "./usdzService.js";
+
+function buildGeneratedAssetURL(kind, filename) {
+    return `${envConfig.assetsRoute}/models/generated/${kind}/${filename}`;
+}
 
 const modelDirectory = fileURLToPath(
     new URL("../../assets/models/", import.meta.url)
@@ -45,7 +51,7 @@ async function ensureUsdzExists(configurationId, glbPath, document = null) {
 
     try {
         await access(usdzPath);
-        return `/assets/models/generated/usdz/${configurationId}.usdz`;
+        return buildGeneratedAssetURL("usdz", `${configurationId}.usdz`);
     } catch {
         // Generate Quick Look-compatible USDZ from the configured GLB.
     }
@@ -61,7 +67,7 @@ async function ensureUsdzExists(configurationId, glbPath, document = null) {
     const usdzBytes = convertGLTFDocumentToUSDZ(sourceDoc);
     await writeUSDZFile(usdzPath, usdzBytes);
 
-    return `/assets/models/generated/usdz/${configurationId}.usdz`;
+    return buildGeneratedAssetURL("usdz", `${configurationId}.usdz`);
 }
 
 function applyTransform(node, part) {
@@ -136,10 +142,8 @@ export async function generateGLB(product, accessories, accessoryIds = []) {
         accessoryIds,
         createdAt: new Date().toISOString(),
 
-        modelURL:
-            `/assets/models/generated/glb/${configurationId}.glb`,
-        iosURL:
-            `/assets/models/generated/usdz/${configurationId}.usdz`,
+        modelURL: buildGeneratedAssetURL("glb", `${configurationId}.glb`),
+        iosURL: buildGeneratedAssetURL("usdz", `${configurationId}.usdz`),
     };
 
     // Reuse a previously generated configuration.
@@ -151,11 +155,21 @@ export async function generateGLB(product, accessories, accessoryIds = []) {
         const existingMetadata = JSON.parse(existingContent);
         const merged = {
             ...existingMetadata,
-            accessoryIds: existingMetadata.accessoryIds || accessoryIds,
-            iosURL: existingMetadata.iosURL || iosURL,
+            configurationId: existingMetadata.configurationId || configurationId,
+            productId: existingMetadata.productId || product.id,
+            productName: existingMetadata.productName || product.name,
+            accessoryIds: Array.isArray(existingMetadata.accessoryIds)
+                ? existingMetadata.accessoryIds
+                : [...accessoryIds],
+            modelURL: buildGeneratedAssetURL("glb", `${configurationId}.glb`),
+            iosURL: iosURL || existingMetadata.iosURL,
         };
 
-        if (!existingMetadata.iosURL) {
+        if (
+            !existingMetadata.iosURL ||
+            !existingMetadata.productId ||
+            !Array.isArray(existingMetadata.accessoryIds)
+        ) {
             await writeFile(metadataPath, JSON.stringify(merged));
         }
 
@@ -269,12 +283,37 @@ export async function getGeneratedConfiguration(id) {
         const metadata = JSON.parse(content);
         const iosURL = await ensureUsdzExists(id, glbPath);
 
-        if (!metadata.iosURL) {
-            metadata.iosURL = iosURL;
-            await writeFile(metadataPath, JSON.stringify(metadata));
+        let fallbackRecord = null;
+        if (!metadata.productId || !Array.isArray(metadata.accessoryIds)) {
+            try {
+                fallbackRecord = await findConfigurationRecordById(id);
+            } catch {
+                fallbackRecord = null;
+            }
         }
 
-        return metadata;
+        const normalized = {
+            ...metadata,
+            configurationId: metadata.configurationId || id,
+            productId: metadata.productId || fallbackRecord?.productId || "",
+            accessoryIds: Array.isArray(metadata.accessoryIds)
+                ? [...metadata.accessoryIds]
+                : Array.isArray(fallbackRecord?.accessoryIds)
+                  ? [...fallbackRecord.accessoryIds]
+                  : [],
+            modelURL: buildGeneratedAssetURL("glb", `${id}.glb`),
+            iosURL: iosURL || metadata.iosURL,
+        };
+
+        if (
+            !metadata.iosURL ||
+            !metadata.productId ||
+            !Array.isArray(metadata.accessoryIds)
+        ) {
+            await writeFile(metadataPath, JSON.stringify(normalized));
+        }
+
+        return normalized;
     } catch (error) {
         if (error.code === "ENOENT") {
             console.warn("[GLB] Persisted AR asset missing on disk:", {

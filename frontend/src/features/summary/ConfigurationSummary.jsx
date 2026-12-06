@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import {
@@ -17,6 +17,7 @@ import {
 
 import { getButtonClassName } from "@/components/ui/Button";
 import { ACCESSORIES } from "@/config/showroomConfig";
+import { useMobileBottomSheet } from "@/hooks/useMobileBottomSheet";
 import { saveConfiguration } from "@/services/configurationService";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import {
@@ -49,19 +50,25 @@ export default function ConfigurationSummary({
     onViewInAR,
     isPreparingAR = false,
     arError = "",
-    sheetState = "partial",
-    onCycleSheetState,
+    isExpanded = false,
+    onToggleExpanded,
+    onSetExpanded,
 }) {
-    const isCollapsed = sheetState === "collapsed";
+    const isCollapsed = !isExpanded;
     const panelRef = useRef(null);
-    const bodyRef = useRef(null);
-    const chevronRef = useRef(null);
-    const prevCollapsedRef = useRef(isCollapsed);
-    const hasInitializedCollapseRef = useRef(false);
     const [isSaving, setIsSaving] = useState(false);
     const [sharedConfiguration, setSharedConfiguration] = useState(null);
     const [copied, setCopied] = useState(false);
     const [error, setError] = useState("");
+
+    const { bodyRef, chevronRef, headerTouchProps } = useMobileBottomSheet({
+        scopeRef: panelRef,
+        isExpanded,
+        paddingTop: 0,
+        paddingBottom: 16,
+        onToggleExpanded,
+        onSetExpanded,
+    });
 
     const isSummaryOpen = useConfigurationStore((state) => state.isSummaryOpen);
     const configuredProductId = useConfigurationStore((state) => state.productId);
@@ -118,119 +125,6 @@ export default function ConfigurationSummary({
             dependencies: [isSummaryOpen, product?.id],
             revertOnUpdate: true,
         }
-    );
-
-    useEffect(() => {
-        const handleResize = () => {
-            if (window.innerWidth >= 768 && bodyRef.current) {
-                gsap.set(bodyRef.current, { clearProps: "all" });
-                if (chevronRef.current) {
-                    gsap.set(chevronRef.current, { clearProps: "transform" });
-                }
-            }
-        };
-
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
-
-    useGSAP(
-        () => {
-            const body = bodyRef.current;
-            const chevron = chevronRef.current;
-            if (!body) return;
-
-            if (window.innerWidth >= 768) {
-                gsap.set(body, { clearProps: "all" });
-                if (chevron) gsap.set(chevron, { clearProps: "transform" });
-                return;
-            }
-
-            const reducedMotion = window.matchMedia(
-                "(prefers-reduced-motion: reduce)"
-            ).matches;
-            const targetRotation = sheetState === "partial" ? 180 : 0;
-
-            if (!hasInitializedCollapseRef.current) {
-                hasInitializedCollapseRef.current = true;
-                prevCollapsedRef.current = isCollapsed;
-                if (isCollapsed) {
-                    gsap.set(body, {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingBottom: 0,
-                        overflow: "hidden",
-                    });
-                }
-                if (chevron) gsap.set(chevron, { rotation: targetRotation });
-                return;
-            }
-
-            const wasCollapsed = prevCollapsedRef.current;
-            prevCollapsedRef.current = isCollapsed;
-
-            if (reducedMotion) {
-                if (isCollapsed) {
-                    gsap.set(body, {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingBottom: 0,
-                        overflow: "hidden",
-                    });
-                } else {
-                    gsap.set(body, { clearProps: "all" });
-                }
-                if (chevron) gsap.set(chevron, { rotation: targetRotation });
-                return;
-            }
-
-            if (chevron) {
-                gsap.to(chevron, {
-                    rotation: targetRotation,
-                    duration: 0.28,
-                    ease: "power2.out",
-                    overwrite: "auto",
-                });
-            }
-
-            if (isCollapsed) {
-                gsap.to(body, {
-                    height: 0,
-                    autoAlpha: 0,
-                    paddingBottom: 0,
-                    duration: 0.34,
-                    ease: "power2.inOut",
-                    overwrite: "auto",
-                });
-            } else if (wasCollapsed) {
-                gsap.set(body, {
-                    height: "auto",
-                    autoAlpha: 1,
-                    paddingBottom: 16,
-                });
-                const targetHeight = body.scrollHeight;
-                gsap.fromTo(
-                    body,
-                    {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingBottom: 0,
-                    },
-                    {
-                        height: targetHeight,
-                        autoAlpha: 1,
-                        paddingBottom: 16,
-                        duration: 0.36,
-                        ease: "power2.out",
-                        overwrite: "auto",
-                        clearProps: "height,paddingBottom,opacity,visibility",
-                    }
-                );
-            } else {
-                gsap.set(body, { clearProps: "all" });
-            }
-        },
-        { scope: panelRef, dependencies: [isCollapsed, sheetState] }
     );
 
     if (!isSummaryOpen || !product) return null;
@@ -321,21 +215,19 @@ export default function ConfigurationSummary({
                 "
             >
                 <header className="shrink-0">
-                    {onCycleSheetState ? (
+                    {onToggleExpanded ? (
                         <button
                             type="button"
-                            onClick={onCycleSheetState}
-                            aria-expanded={!isCollapsed}
+                            {...headerTouchProps}
+                            aria-expanded={isExpanded}
                             aria-controls="summary-options-body"
                             aria-label={
-                                sheetState === "collapsed"
-                                    ? "Expand Configuration Summary sheet"
-                                    : sheetState === "partial"
-                                      ? "Fully expand Configuration Summary sheet"
-                                      : "Collapse Configuration Summary sheet"
+                                isExpanded
+                                    ? "Collapse Configuration Summary sheet"
+                                    : "Expand Configuration Summary sheet"
                             }
                             className={`
-                                flex w-full flex-col px-3.5 text-left
+                                flex w-full flex-col touch-pan-x px-3.5 text-left
                                 focus-visible:outline-2 focus-visible:outline-offset-[-2px]
                                 focus-visible:outline-[#bd101c] md:hidden
                                 ${isCollapsed ? "pb-2 pt-1.5" : "pb-3 pt-2"}
@@ -381,7 +273,7 @@ export default function ConfigurationSummary({
                     ) : null}
 
                     <div
-                        className={`${onCycleSheetState ? "hidden md:flex" : "flex"} items-center gap-2 px-4 pb-3 pt-4 md:px-5`}
+                        className={`${onToggleExpanded ? "hidden md:flex" : "flex"} items-center gap-2 px-4 pb-3 pt-4 md:px-5`}
                     >
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-white bg-linear-to-b from-white to-[#f5dce0] text-[#bc111d] shadow-[0_2px_0_#d4b9bd]">
                             <Box size={19} aria-hidden="true" />
@@ -531,7 +423,7 @@ export default function ConfigurationSummary({
                             className="space-y-2 rounded-lg bg-red-50 p-3 text-xs text-red-700"
                         >
                             <p>{arError || error}</p>
-                            {arError && (
+                            {arError && arError !== "This QR code has expired" && (
                                 <button
                                     type="button"
                                     onClick={onViewInAR}

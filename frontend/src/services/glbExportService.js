@@ -3,9 +3,170 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 
 import { prepareAssembly } from "@/utils/modelUtils";
+import {
+    disposeObject3DResources,
+    optimizeSceneForMobileAR,
+} from "@/utils/arOptimize";
+
+const MAX_PART_SCENE_CACHE = 8;
+const MAX_EXPORT_CACHE = 4;
 
 const exportCache = new Map();
 const inFlightExports = new Map();
+const partSceneCache = new Map();
+const inFlightPartLoads = new Map();
+const activeBlobRefCounts = new Map();
+const pendingRevokeBlobs = new Set();
+const inUsePartUrlCounts = new Map();
+const pendingDisposePartScenes = new Set();
+const sharedPartLoader = new GLTFLoader();
+let cacheGeneration = 0;
+
+function isExportBlobURL(url) {
+    return typeof url === "string" && url.startsWith("blob:");
+}
+
+export function retainExportedBlobURL(blobURL) {
+    if (!isExportBlobURL(blobURL)) return;
+    pendingRevokeBlobs.delete(blobURL);
+    activeBlobRefCounts.set(blobURL, (activeBlobRefCounts.get(blobURL) || 0) + 1);
+}
+
+export function releaseExportedBlobURL(blobURL) {
+    if (!isExportBlobURL(blobURL)) return;
+    const nextCount = (activeBlobRefCounts.get(blobURL) || 0) - 1;
+    if (nextCount > 0) {
+        activeBlobRefCounts.set(blobURL, nextCount);
+        return;
+    }
+    activeBlobRefCounts.delete(blobURL);
+    if (pendingRevokeBlobs.has(blobURL)) {
+        pendingRevokeBlobs.delete(blobURL);
+        URL.revokeObjectURL(blobURL);
+    }
+}
+
+function revokeOrDeferBlobURL(blobURL) {
+    if (!isExportBlobURL(blobURL)) return;
+    if ((activeBlobRefCounts.get(blobURL) || 0) > 0) {
+        pendingRevokeBlobs.add(blobURL);
+        return;
+    }
+    pendingRevokeBlobs.delete(blobURL);
+    URL.revokeObjectURL(blobURL);
+}
+
+function acquirePartUrls(urls) {
+    for (const url of urls) {
+        if (!url) continue;
+        inUsePartUrlCounts.set(url, (inUsePartUrlCounts.get(url) || 0) + 1);
+    }
+}
+
+function releasePartUrls(urls) {
+    for (const url of urls) {
+        if (!url) continue;
+        const nextCount = (inUsePartUrlCounts.get(url) || 0) - 1;
+        if (nextCount > 0) {
+            inUsePartUrlCounts.set(url, nextCount);
+        } else {
+            inUsePartUrlCounts.delete(url);
+            for (const entry of pendingDisposePartScenes) {
+                if (entry.url === url) {
+                    pendingDisposePartScenes.delete(entry);
+                    disposeObject3DResources(entry.scene);
+                }
+            }
+        }
+    }
+}
+
+function disposeOrDeferPartScene(url, scene) {
+    if (!scene) return;
+    if ((inUsePartUrlCounts.get(url) || 0) > 0) {
+        pendingDisposePartScenes.add({ url, scene });
+        return;
+    }
+    disposeObject3DResources(scene);
+}
+
+function trimPartSceneCache(protectedUrl = "") {
+    if (partSceneCache.size <= MAX_PART_SCENE_CACHE) return;
+    for (const [key, scene] of partSceneCache.entries()) {
+        if (partSceneCache.size <= MAX_PART_SCENE_CACHE) break;
+        if (key === protectedUrl || (inUsePartUrlCounts.get(key) || 0) > 0) {
+            continue;
+        }
+        partSceneCache.delete(key);
+        disposeObject3DResources(scene);
+    }
+}
+
+function trimExportCache(protectedSignature = "") {
+    if (exportCache.size <= MAX_EXPORT_CACHE) return;
+    for (const [key, entry] of exportCache.entries()) {
+        if (exportCache.size <= MAX_EXPORT_CACHE) break;
+        if (key === protectedSignature) continue;
+        if (entry?.blobURL && (activeBlobRefCounts.get(entry.blobURL) || 0) > 0) {
+            continue;
+        }
+        exportCache.delete(key);
+        revokeOrDeferBlobURL(entry?.blobURL);
+    }
+}
+
+async function loadCachedPartScene(modelURL, signal) {
+    throwIfAborted(signal);
+
+    if (partSceneCache.has(modelURL)) {
+        const cached = partSceneCache.get(modelURL);
+        partSceneCache.delete(modelURL);
+        partSceneCache.set(modelURL, cached);
+        return cached.clone(true);
+    }
+
+    const activeGeneration = cacheGeneration;
+    const existingLoad = inFlightPartLoads.get(modelURL);
+    if (existingLoad && existingLoad.generation === activeGeneration) {
+        const scene = await existingLoad.promise;
+        throwIfAborted(signal);
+        if (cacheGeneration !== activeGeneration) {
+            return loadCachedPartScene(modelURL, signal);
+        }
+        return scene.clone(true);
+    }
+
+    const loadPromise = sharedPartLoader
+        .loadAsync(modelURL)
+        .then((gltf) => {
+            if (cacheGeneration !== activeGeneration) {
+                disposeObject3DResources(gltf.scene);
+                throw createAbortError("GLB part cache cleared during load.");
+            }
+            optimizeSceneForMobileAR(gltf.scene, {
+                maxTextureSize: 1024,
+                freezeStaticMatrices: false,
+            });
+            partSceneCache.set(modelURL, gltf.scene);
+            trimPartSceneCache(modelURL);
+            return gltf.scene;
+        })
+        .finally(() => {
+            const current = inFlightPartLoads.get(modelURL);
+            if (current?.promise === loadPromise) {
+                inFlightPartLoads.delete(modelURL);
+            }
+        });
+
+    inFlightPartLoads.set(modelURL, {
+        generation: activeGeneration,
+        promise: loadPromise,
+    });
+
+    const scene = await loadPromise;
+    throwIfAborted(signal);
+    return scene.clone(true);
+}
 
 function createAbortError(message = "GLB export aborted.") {
     if (typeof DOMException !== "undefined") {
@@ -185,6 +346,9 @@ export async function assembleAndExportPrinterGLB({
     const signature = buildConfigurationSignature(product, accessories);
     const cached = exportCache.get(signature);
     if (cached?.blobURL) {
+        exportCache.delete(signature);
+        exportCache.set(signature, cached);
+        pendingRevokeBlobs.delete(cached.blobURL);
         return cached;
     }
 
@@ -195,6 +359,7 @@ export async function assembleAndExportPrinterGLB({
     }
 
     const exportPromise = (async () => {
+        const generationAtStart = cacheGeneration;
         const parts = [
             {
                 id: product.id,
@@ -205,19 +370,20 @@ export async function assembleAndExportPrinterGLB({
             },
             ...accessories.filter((item) => Boolean(item?.modelURL)),
         ];
+        const partUrls = parts.map((part) => part.modelURL);
+        acquirePartUrls(partUrls);
 
-        const loader = new GLTFLoader();
-        const loadedGltfs = await Promise.all(
-            parts.map((part) => loader.loadAsync(part.modelURL))
-        );
-
-        throwIfAborted(signal);
-
-        const scenes = loadedGltfs.map((gltf) => gltf.scene);
-        // Assemble with neutral rotation and scale=1 to preserve real-world physical dimensions.
-        const assembled = prepareAssembly(scenes, parts, [0, 0, 0], 1);
-
+        let assembled = null;
         try {
+            const scenes = await Promise.all(
+                parts.map((part) => loadCachedPartScene(part.modelURL, signal))
+            );
+
+            throwIfAborted(signal);
+
+            // Assemble with neutral rotation and scale=1 to preserve real-world physical dimensions.
+            assembled = prepareAssembly(scenes, parts, [0, 0, 0], 1);
+
             const exported = await exportAssemblyToGLB(assembled.model, {
                 normalizeOrigin: false,
                 signal,
@@ -231,7 +397,10 @@ export async function assembleAndExportPrinterGLB({
                 bounds: assembled.size,
             };
 
-            exportCache.set(signature, entry);
+            if (cacheGeneration === generationAtStart) {
+                exportCache.set(signature, entry);
+                trimExportCache(signature);
+            }
 
             if (process.env.NODE_ENV !== "production") {
                 console.info("[AR-GLB-Export] Client-side GLB ready:", {
@@ -245,8 +414,9 @@ export async function assembleAndExportPrinterGLB({
 
             return entry;
         } finally {
-            disposeObject3D(assembled.model);
-            scenes.forEach(disposeObject3D);
+            // Release temporary assembly hierarchy while protecting templates still used elsewhere.
+            assembled?.model?.clear();
+            releasePartUrls(partUrls);
         }
     })();
 
@@ -260,7 +430,7 @@ export async function assembleAndExportPrinterGLB({
 }
 
 export function revokeExportedBlobURL(blobURL) {
-    if (!blobURL || !blobURL.startsWith("blob:")) {
+    if (!isExportBlobURL(blobURL)) {
         return;
     }
 
@@ -271,14 +441,19 @@ export function revokeExportedBlobURL(blobURL) {
         }
     }
 
-    URL.revokeObjectURL(blobURL);
+    revokeOrDeferBlobURL(blobURL);
 }
 
 export function clearGLBExportCache() {
+    cacheGeneration += 1;
+    inFlightPartLoads.clear();
+    inFlightExports.clear();
     for (const entry of exportCache.values()) {
-        if (entry?.blobURL?.startsWith("blob:")) {
-            URL.revokeObjectURL(entry.blobURL);
-        }
+        revokeOrDeferBlobURL(entry?.blobURL);
     }
     exportCache.clear();
+    for (const [url, scene] of partSceneCache.entries()) {
+        disposeOrDeferPartScene(url, scene);
+    }
+    partSceneCache.clear();
 }

@@ -9,7 +9,7 @@ export const SHOWROOM_CONFIG = {
         description: "Multi-function industrial printer base unit.",
 
         modelURL: getAssetURL(
-            "/assets/models/products/Base-Model-TU11.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/products/Base-Model-TU11.glb`
         ),
 
         supportsHotspots: true,
@@ -116,7 +116,7 @@ export const ACCESSORIES = [
         description:
             "Extended upper output exit tray for high-volume document separation.",
         modelURL: getAssetURL(
-            "/assets/models/accessories/BP-TR12.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/accessories/BP-TR12.glb`
         ),
         exclusiveGroup: "bp-tr12-group",
         price: 200,
@@ -132,7 +132,7 @@ export const ACCESSORIES = [
         description:
             "Compact upper exit tray optimized for smaller office footprints.",
         modelURL: getAssetURL(
-            "/assets/models/accessories/BP-TR12 1.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/accessories/BP-TR12 1.glb`
         ),
         exclusiveGroup: "bp-tr12-group",
         price: 350,
@@ -148,7 +148,7 @@ export const ACCESSORIES = [
         description:
             "Multi-tray floor-standing finisher with stapling and sorting support.",
         modelURL: getAssetURL(
-            "/assets/models/accessories/Finisher-FN15.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/accessories/Finisher-FN15.glb`
         ),
         price: 1200,
         currency: "USD",
@@ -163,7 +163,7 @@ export const ACCESSORIES = [
         description:
             "Side high-capacity paper feed cabinet for continuous print runs.",
         modelURL: getAssetURL(
-            "/assets/models/accessories/Large-Capacitor-LC10.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/accessories/Large-Capacitor-LC10.glb`
         ),
         price: 750,
         currency: "USD",
@@ -178,7 +178,7 @@ export const ACCESSORIES = [
         description:
             "Dual-drawer pedestal paper cassette unit supporting extra media sizes.",
         modelURL: getAssetURL(
-            "/assets/models/accessories/TRAY-DE12.glb"
+            `${APP_CONFIG.api.assetsRoute}/models/accessories/TRAY-DE12.glb`
         ),
         price: 500,
         currency: "USD",

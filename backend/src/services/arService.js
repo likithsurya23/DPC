@@ -1,9 +1,86 @@
+import { randomBytes } from "node:crypto";
+
 import {
     generateGLB,
     getGeneratedConfiguration,
 } from "./glbService.js";
-import { getSavedConfiguration } from "./configurationService.js";
+import { getARSessionCache } from "../cache/arSessionCache.js";
+import { envConfig } from "../config/env.js";
 import { validateAndResolveConfiguration } from "../validators/configurationValidator.js";
+
+function getARSessionTtlMs() {
+    const configured = Number(envConfig.arSessionTtlMs);
+    return Number.isFinite(configured) && configured > 0
+        ? configured
+        : 180 * 1000;
+}
+
+function getARSessionMaxDevices() {
+    const configured = Number(envConfig.arSessionMaxDevices);
+    return Number.isFinite(configured) && configured > 0 ? configured : 5;
+}
+
+function buildMobileSessionURL(token) {
+    return `${envConfig.arLiveRoute}/${encodeURIComponent(token)}`;
+}
+
+function arError(status, code, message) {
+    const error = new Error(message);
+    error.status = status;
+    error.statusCode = status;
+    error.code = code;
+    return error;
+}
+
+function assertSessionActive(session) {
+    if (!session) {
+        throw arError(404, "INVALID_AR_LINK", "Invalid AR link");
+    }
+
+    const expiresAtMs = new Date(session.expiresAt).getTime();
+    if (!Number.isFinite(expiresAtMs) || Date.now() > expiresAtMs) {
+        throw arError(
+            410,
+            "QR_EXPIRED",
+            "Please scan a newly generated QR code from your configured product to start another AR experience."
+        );
+    }
+}
+
+async function resolveSessionAssets(session) {
+    let generated = await getGeneratedConfiguration(session.configurationId);
+
+    if (!generated) {
+        const { product, accessories, orderedAccessoryIds } =
+            await validateAndResolveConfiguration({
+                productId: session.productId,
+                accessoryIds: session.accessoryIds || [],
+            });
+        generated = await generateGLB(
+            product,
+            accessories,
+            orderedAccessoryIds
+        );
+    }
+
+    const maxDevices =
+        Number(session.maxDevices) > 0
+            ? Number(session.maxDevices)
+            : getARSessionMaxDevices();
+    const activeDeviceCount = Array.isArray(session.devices)
+        ? session.devices.length
+        : 0;
+
+    return {
+        ...generated,
+        token: session.token,
+        expiresAt: session.expiresAt,
+        serverTime: new Date().toISOString(),
+        maxDevices,
+        activeDeviceCount,
+        mobileURL: buildMobileSessionURL(session.token),
+    };
+}
 
 export async function prepareARConfiguration({
     productId,
@@ -15,21 +92,116 @@ export async function prepareARConfiguration({
     return generateGLB(product, accessories, orderedAccessoryIds);
 }
 
-export async function getARConfiguration(id) {
-    if (/^[a-f0-9]{64}$/.test(id)) {
-        const existing = await getGeneratedConfiguration(id);
-        if (existing) {
-            return existing;
+export async function createARSession({
+    configurationId,
+    productId,
+    accessoryIds = [],
+} = {}) {
+    let generated =
+        typeof configurationId === "string" && /^[a-f0-9]{64}$/.test(configurationId)
+            ? await getGeneratedConfiguration(configurationId)
+            : null;
+
+    if (!generated) {
+        if (!productId) {
+            throw arError(404, "INVALID_AR_LINK", "Invalid AR link");
         }
+        const { product, accessories, orderedAccessoryIds } =
+            await validateAndResolveConfiguration({ productId, accessoryIds });
+        generated = await generateGLB(
+            product,
+            accessories,
+            orderedAccessoryIds
+        );
     }
 
-    const saved = await getSavedConfiguration(id);
-    if (saved) {
-        return prepareARConfiguration({
-            productId: saved.productId,
-            accessoryIds: saved.accessoryIds || [],
-        });
+    const token = randomBytes(24).toString("base64url");
+    const nowMs = Date.now();
+    const createdAt = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + getARSessionTtlMs()).toISOString();
+    const maxDevices = getARSessionMaxDevices();
+
+    const resolvedProductId = generated.productId || productId || "";
+    const resolvedAccessoryIds = Array.isArray(generated.accessoryIds)
+        ? [...generated.accessoryIds]
+        : orderedAccessoryIdsFallback(accessoryIds);
+
+    await getARSessionCache().save({
+        token,
+        configurationId: generated.configurationId,
+        productId: resolvedProductId,
+        accessoryIds: resolvedAccessoryIds,
+        createdAt,
+        expiresAt,
+        maxDevices,
+        devices: [],
+    });
+
+    return {
+        ...generated,
+        productId: resolvedProductId,
+        accessoryIds: resolvedAccessoryIds,
+        token,
+        expiresAt,
+        serverTime: new Date().toISOString(),
+        maxDevices,
+        activeDeviceCount: 0,
+        mobileURL: buildMobileSessionURL(token),
+    };
+}
+
+function orderedAccessoryIdsFallback(accessoryIds) {
+    return Array.isArray(accessoryIds) ? accessoryIds : [];
+}
+
+export async function getARConfiguration(token) {
+    const session = await getARSessionCache().get(token);
+    assertSessionActive(session);
+    return resolveSessionAssets(session);
+}
+
+export async function claimARSession(token, { clientId } = {}) {
+    const normalizedClientId =
+        typeof clientId === "string" ? clientId.trim() : "";
+
+    if (!normalizedClientId || normalizedClientId.length > 128) {
+        throw arError(
+            400,
+            "CLIENT_ID_REQUIRED",
+            "A valid mobile device identifier is required."
+        );
     }
 
-    return getGeneratedConfiguration(id);
+    const maxDevices = getARSessionMaxDevices();
+    const result = await getARSessionCache().claim(token, normalizedClientId, {
+        maxDevices,
+    });
+
+    if (result.status === "not_found") {
+        throw arError(404, "INVALID_AR_LINK", "Invalid AR link");
+    }
+    if (result.status === "expired") {
+        throw arError(
+            410,
+            "QR_EXPIRED",
+            "Please scan a newly generated QR code from your configured product to start another AR experience."
+        );
+    }
+    if (result.status === "client_required") {
+        throw arError(
+            400,
+            "CLIENT_ID_REQUIRED",
+            "A valid mobile device identifier is required."
+        );
+    }
+    if (result.status === "device_limit") {
+        const limit = result.maxDevices || maxDevices;
+        throw arError(
+            403,
+            "DEVICE_LIMIT_REACHED",
+            `This QR session has reached the maximum limit of ${limit} mobile devices.`
+        );
+    }
+
+    return resolveSessionAssets(result.session);
 }

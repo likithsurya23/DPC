@@ -67,6 +67,32 @@ export function buildARPageURL(configurationId, preferredAppUrl = "") {
 }
 
 /**
+ * Builds the dedicated standalone mobile AR URL encoded in QR codes.
+ * Enforces HTTPS for all non-loopback origins.
+ */
+export function buildMobileARSessionURL(token, preferredAppUrl = "") {
+    if (!token) {
+        return "";
+    }
+
+    const livePath = `${APP_CONFIG.routes.arLive}/${encodeURIComponent(token)}`;
+    const base = resolveARAppBaseURL(preferredAppUrl);
+    if (!base) {
+        return livePath;
+    }
+
+    try {
+        const parsed = new URL(`${base}${livePath}`);
+        if (parsed.protocol === "http:" && !isLoopbackUrl(parsed.toString())) {
+            parsed.protocol = "https:";
+        }
+        return parsed.toString();
+    } catch {
+        return `${base}${livePath}`;
+    }
+}
+
+/**
  * Builds a reloadable Showroom link pointing to a saved configuration ID.
  */
 export function buildConfigurationPageURL(configurationId, preferredAppUrl = "") {

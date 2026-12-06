@@ -7,6 +7,7 @@ import {
 } from "./appConfig";
 import {
     buildARPageURL,
+    buildMobileARSessionURL,
     buildConfigurationPageURL,
 } from "@/utils/arUrl";
 
@@ -41,6 +42,10 @@ export function getAssetURL(path) {
 
 export function getARPageURL(configurationId, preferredAppUrl = "") {
     return buildARPageURL(configurationId, preferredAppUrl);
+}
+
+export function getMobileARSessionURL(token, preferredAppUrl = "") {
+    return buildMobileARSessionURL(token, preferredAppUrl);
 }
 
 export function getConfigurationPageURL(configurationId, preferredAppUrl = "") {

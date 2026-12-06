@@ -10,6 +10,8 @@ import productRoutes from "./routes/productRoutes.js";
 
 const app = express();
 
+app.set("trust proxy", envConfig.trustProxy);
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 

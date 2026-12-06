@@ -22,13 +22,13 @@ import BrandLogo from "@/components/layout/BrandLogo";
 import Navigation from "@/components/layout/Navigation";
 import { APP_CONFIG } from "@/config/appConfig";
 import ProductList from "@/features/catalogue/ProductList";
-import { BaseModelThumbnail } from "@/features/configurator/AccessoryThumbnail";
 import ConfiguratorPanel from "@/features/configurator/ConfiguratorPanel";
 import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
 import { useProducts } from "@/hooks/useProducts";
 import { useConfiguration } from "@/hooks/useConfiguration";
 import {
+    createARSession,
     normalizeARConfiguration,
     prepareAR,
     prepareClientAR,
@@ -47,12 +47,6 @@ gsap.registerPlugin(useGSAP);
 
 const PRODUCT_DESCRIPTION =
     "Advanced multifunction printer with 51 color ppm and modular expandability.";
-
-const NEXT_SHEET_STATE = {
-    collapsed: "partial",
-    partial: "full",
-    full: "collapsed",
-};
 
 const catalogueCardClass = `
     showroom-floating-panel showroom-floating-panel--left
@@ -314,9 +308,8 @@ export default function ShowroomOverlay({ canvas = null }) {
     const overlayRef = useRef(null);
     const prepareAbortRef = useRef(null);
     const [isOverviewOpen, setIsOverviewOpen] = useState(false);
-    const [configuratorSheetState, setConfiguratorSheetState] =
-        useState("partial");
-    const [summarySheetState, setSummarySheetState] = useState("partial");
+    const [isConfiguratorExpanded, setIsConfiguratorExpanded] = useState(false);
+    const [isSummaryExpanded, setIsSummaryExpanded] = useState(false);
     const [isPreparingAR, setIsPreparingAR] = useState(false);
     const [arError, setArError] = useState("");
     const [savedConfigError, setSavedConfigError] = useState("");
@@ -336,6 +329,8 @@ export default function ShowroomOverlay({ canvas = null }) {
         (state) => state.closeConfigurator
     );
     const isSummaryOpen = useConfigurationStore((state) => state.isSummaryOpen);
+    const arNotice = useConfigurationStore((state) => state.arNotice);
+    const setARNotice = useConfigurationStore((state) => state.setARNotice);
     const editConfiguration = useConfigurationStore((state) => state.editConfiguration);
     const closeSummary = useConfigurationStore((state) => state.closeSummary);
 
@@ -424,6 +419,8 @@ export default function ShowroomOverlay({ canvas = null }) {
         if (!product || isTransitioning) return;
 
         setIsOverviewOpen(false);
+        setIsConfiguratorExpanded(false);
+        setIsSummaryExpanded(false);
         resetHotspots();
         closeSummary();
         resetConfiguration();
@@ -453,20 +450,23 @@ export default function ShowroomOverlay({ canvas = null }) {
 
     function handleBackToCatalogue() {
         setArError("");
+        setARNotice("");
         closeConfigurator();
         closeSummary();
         resetHotspots();
         setIsOverviewOpen(false);
-        setConfiguratorSheetState("partial");
-        setSummarySheetState("partial");
+        setIsConfiguratorExpanded(false);
+        setIsSummaryExpanded(false);
         returnToShowroom();
     }
 
     const handleEditFromSummary = useCallback(() => {
         setArError("");
-        setSummarySheetState("partial");
+        setARNotice("");
+        setIsConfiguratorExpanded(false);
+        setIsSummaryExpanded(false);
         editConfiguration();
-    }, [editConfiguration]);
+    }, [editConfiguration, setARNotice]);
 
     async function handleViewInAR() {
         if (
@@ -481,6 +481,7 @@ export default function ShowroomOverlay({ canvas = null }) {
         prepareAbortRef.current = controller;
 
         setArError("");
+        setARNotice("");
         setIsPreparingAR(true);
         useARLoaderStore.getState().startPreparing();
 
@@ -510,14 +511,19 @@ export default function ShowroomOverlay({ canvas = null }) {
             }
 
             if (!configuration) {
-                configuration = await prepareAR(
+                const prepared = await prepareAR(
                     product.id,
                     currentAccessoryIds,
                     { signal: controller.signal }
                 );
+                configuration = await createARSession(prepared.configurationId, {
+                    productId: product.id,
+                    accessoryIds: currentAccessoryIds,
+                    signal: controller.signal,
+                });
             }
 
-            if (!configuration?.configurationId) {
+            if (!configuration?.configurationId || !configuration?.modelURL) {
                 throw new Error("Invalid AR configuration.");
             }
 
@@ -525,19 +531,29 @@ export default function ShowroomOverlay({ canvas = null }) {
                 return;
             }
 
-            const normalized = normalizeARConfiguration(configuration);
-            if (normalized?.modelURL) {
-                queryClient.setQueryData(
-                    ["ar-configuration", configuration.configurationId],
-                    normalized
+            try {
+                window.sessionStorage.setItem(
+                    "dpc:active-ar-config",
+                    JSON.stringify({
+                        productId: product.id,
+                        accessoryIds: currentAccessoryIds,
+                    })
                 );
+            } catch {
+                // Ignore storage unavailability
             }
+
+            const normalized = normalizeARConfiguration(configuration);
+            const routeKey = configuration.token || configuration.configurationId;
 
             useARLoaderStore
                 .getState()
-                .startPreviewLoading(configuration.configurationId);
+                .startPreviewLoading(routeKey, {
+                    ...configuration,
+                    ...normalized,
+                });
 
-            router.push(`/ar/${configuration.configurationId}`);
+            router.push(`${APP_CONFIG.routes.ar}/${encodeURIComponent(routeKey)}`);
         } catch (error) {
             if (error?.name === "AbortError" || controller.signal.aborted) {
                 return;
@@ -557,9 +573,9 @@ export default function ShowroomOverlay({ canvas = null }) {
     }
 
     const activeSheetState = showProductView
-        ? isSummaryOpen
-            ? summarySheetState
-            : configuratorSheetState
+        ? (isSummaryOpen ? isSummaryExpanded : isConfiguratorExpanded)
+            ? "full"
+            : "collapsed"
         : "none";
 
     return (
@@ -711,12 +727,12 @@ export default function ShowroomOverlay({ canvas = null }) {
                 {showProductView && !isSummaryOpen && (
                     <ConfiguratorPanel
                         product={product}
-                        sheetState={configuratorSheetState}
-                        onCycleSheetState={() =>
-                            setConfiguratorSheetState(
-                                (prev) => NEXT_SHEET_STATE[prev]
-                            )
+                        isExpanded={isConfiguratorExpanded}
+                        onToggleExpanded={() =>
+                            setIsConfiguratorExpanded((prev) => !prev)
                         }
+                        onSetExpanded={setIsConfiguratorExpanded}
+                        onReviewConfiguration={() => setIsSummaryExpanded(false)}
                     />
                 )}
 
@@ -727,13 +743,12 @@ export default function ShowroomOverlay({ canvas = null }) {
                         onEdit={handleEditFromSummary}
                         onViewInAR={handleViewInAR}
                         isPreparingAR={isPreparingAR}
-                        arError={arError}
-                        sheetState={summarySheetState}
-                        onCycleSheetState={() =>
-                            setSummarySheetState(
-                                (prev) => NEXT_SHEET_STATE[prev]
-                            )
+                        arError={arError || arNotice}
+                        isExpanded={isSummaryExpanded}
+                        onToggleExpanded={() =>
+                            setIsSummaryExpanded((prev) => !prev)
                         }
+                        onSetExpanded={setIsSummaryExpanded}
                     />
                 )}
             </div>

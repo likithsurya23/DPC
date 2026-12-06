@@ -6,17 +6,42 @@ function trimEnv(value) {
     return value.trim().replace(/^['"]+|['"]+$/g, "");
 }
 
+function normalizeRoutePath(value, fallback, { allowRoot = false } = {}) {
+    const trimmed = trimEnv(value);
+    if (!trimmed) {
+        return fallback;
+    }
+
+    const withLeadingSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    const normalized = withLeadingSlash.replace(/\/+$/, "");
+    if (!normalized) {
+        return allowRoot ? "/" : fallback;
+    }
+
+    return normalized;
+}
+
+const DEFAULT_API_PREFIX = normalizeRoutePath(
+    process.env.NEXT_PUBLIC_API_PREFIX || process.env.API_PREFIX,
+    "/api/v1"
+);
+
+const DEFAULT_ASSETS_ROUTE = normalizeRoutePath(
+    process.env.NEXT_PUBLIC_ASSETS_ROUTE || process.env.ASSETS_ROUTE,
+    "/assets"
+);
+
 export function isLoopbackUrl(url) {
-    if (!url) {
+    if (!url || typeof url !== "string") {
+        return false;
+    }
+
+    if (url.startsWith("/")) {
         return false;
     }
 
     try {
-        const fallbackOrigin =
-            typeof window !== "undefined"
-                ? window.location.origin
-                : "http://localhost";
-        const { hostname } = new URL(url, fallbackOrigin);
+        const { hostname } = new URL(url);
         return (
             hostname === "localhost" ||
             hostname === "127.0.0.1" ||
@@ -41,14 +66,21 @@ function resolveProxyOrRemoteUrl(configuredUrl) {
         return "";
     }
 
-    // In the browser, prefer Next.js same-origin rewrites (/api/v1 and /assets)
-    // whenever the configured URL is a loopback address so localhost,
-    // Cloudflare Tunnel, Vercel, and Render proxies all work without CORS issues.
+    // In the browser, prefer Next.js same-origin rewrites whenever the
+    // configured URL is a loopback address so proxies and tunnels work
+    // seamlessly across environments without CORS issues.
     if (typeof window !== "undefined" && isLoopbackUrl(configuredUrl)) {
         return "";
     }
 
     return configuredUrl;
+}
+
+function stripApiPrefixSuffix(url) {
+    const escapedPrefix = DEFAULT_API_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return url
+        .replace(new RegExp(`${escapedPrefix}/?$`, "i"), "")
+        .replace(/\/+$/, "");
 }
 
 export function resolveApiBaseUrl() {
@@ -65,14 +97,16 @@ export function resolveApiBaseUrl() {
         const resolved = resolveProxyOrRemoteUrl(apiRoot);
         if (resolved) {
             const cleanRoot = resolved.replace(/\/+$/, "");
-            return cleanRoot.endsWith("/api/v1")
+            return cleanRoot.endsWith(DEFAULT_API_PREFIX)
                 ? cleanRoot
-                : `${cleanRoot}/api/v1`;
+                : `${cleanRoot}${DEFAULT_API_PREFIX}`;
         }
     }
 
     const browserOrigin = resolveBrowserOrigin();
-    return browserOrigin ? `${browserOrigin}/api/v1` : "/api/v1";
+    return browserOrigin
+        ? `${browserOrigin}${DEFAULT_API_PREFIX}`
+        : DEFAULT_API_PREFIX;
 }
 
 export function resolveAssetBaseUrl() {
@@ -88,9 +122,7 @@ export function resolveAssetBaseUrl() {
     if (apiRoot) {
         const resolved = resolveProxyOrRemoteUrl(apiRoot);
         if (resolved) {
-            return resolved
-                .replace(/\/api\/v1\/?$/i, "")
-                .replace(/\/+$/, "");
+            return stripApiPrefixSuffix(resolved);
         }
     }
 
@@ -98,9 +130,7 @@ export function resolveAssetBaseUrl() {
     if (explicitBase) {
         const resolved = resolveProxyOrRemoteUrl(explicitBase);
         if (resolved) {
-            return resolved
-                .replace(/\/api\/v1\/?$/i, "")
-                .replace(/\/+$/, "");
+            return stripApiPrefixSuffix(resolved);
         }
     }
 
@@ -134,12 +164,23 @@ export const APP_CONFIG = {
         "An interactive 3D product exploration experience.",
 
     routes: {
-        home: "/",
-        showroom: "/showroom",
-        ar: "/ar",
+        home: normalizeRoutePath(process.env.NEXT_PUBLIC_HOME_ROUTE, "/", {
+            allowRoot: true,
+        }),
+        showroom: normalizeRoutePath(
+            process.env.NEXT_PUBLIC_SHOWROOM_ROUTE,
+            "/showroom"
+        ),
+        ar: normalizeRoutePath(process.env.NEXT_PUBLIC_AR_ROUTE, "/ar"),
+        arLive: normalizeRoutePath(
+            process.env.NEXT_PUBLIC_AR_LIVE_ROUTE || process.env.AR_LIVE_ROUTE,
+            "/ar/live"
+        ),
     },
 
     api: {
+        prefix: DEFAULT_API_PREFIX,
+        assetsRoute: DEFAULT_ASSETS_ROUTE,
         baseUrl: resolveApiBaseUrl(),
         assetUrl: resolveAssetBaseUrl(),
         appUrl: resolveAppUrl(),

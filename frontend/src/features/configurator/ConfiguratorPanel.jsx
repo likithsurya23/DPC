@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { ArrowRight, ChevronDown, RotateCcw, Settings } from "lucide-react";
 
 import Button from "@/components/ui/Button";
 import { useConfiguration } from "@/hooks/useConfiguration";
+import { useMobileBottomSheet } from "@/hooks/useMobileBottomSheet";
 import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import {
     calculateConfigurationEstimate,
@@ -41,16 +42,32 @@ function AnimatedTotal({ total, currency }) {
 
 export default function ConfiguratorPanel({
     product,
-    sheetState = "partial",
-    onCycleSheetState,
+    isExpanded = false,
+    onToggleExpanded,
+    onSetExpanded,
+    onReviewConfiguration,
 }) {
-    const isCollapsed = sheetState === "collapsed";
+    const isCollapsed = !isExpanded;
+    const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+    useEffect(() => {
+        const media = window.matchMedia("(max-width: 767px)");
+        const sync = () => setIsMobileViewport(media.matches);
+        sync();
+        media.addEventListener("change", sync);
+        return () => media.removeEventListener("change", sync);
+    }, []);
     const panelRef = useRef(null);
-    const bodyRef = useRef(null);
-    const chevronRef = useRef(null);
-    const prevCollapsedRef = useRef(isCollapsed);
-    const hasInitializedCollapseRef = useRef(false);
     const productId = product?.id;
+
+    const { bodyRef, chevronRef, headerTouchProps } = useMobileBottomSheet({
+        scopeRef: panelRef,
+        isExpanded,
+        paddingTop: 4,
+        paddingBottom: 12,
+        onToggleExpanded,
+        onSetExpanded,
+    });
 
     const openSummary = useConfigurationStore((state) => state.openSummary);
     const initializeConfiguration = useConfigurationStore(
@@ -102,125 +119,10 @@ export default function ConfiguratorPanel({
         }
     );
 
-    useEffect(() => {
-        const handleResize = () => {
-            if (window.innerWidth >= 768 && bodyRef.current) {
-                gsap.set(bodyRef.current, { clearProps: "all" });
-                if (chevronRef.current) {
-                    gsap.set(chevronRef.current, { clearProps: "transform" });
-                }
-            }
-        };
-
-        window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
-    }, []);
-
-    useGSAP(
-        () => {
-            const body = bodyRef.current;
-            const chevron = chevronRef.current;
-            if (!body) return;
-
-            if (window.innerWidth >= 768) {
-                gsap.set(body, { clearProps: "all" });
-                if (chevron) gsap.set(chevron, { clearProps: "transform" });
-                return;
-            }
-
-            const reducedMotion = window.matchMedia(
-                "(prefers-reduced-motion: reduce)"
-            ).matches;
-            const targetRotation = sheetState === "partial" ? 180 : 0;
-
-            if (!hasInitializedCollapseRef.current) {
-                hasInitializedCollapseRef.current = true;
-                prevCollapsedRef.current = isCollapsed;
-                if (isCollapsed) {
-                    gsap.set(body, {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingTop: 0,
-                        paddingBottom: 0,
-                        overflow: "hidden",
-                    });
-                }
-                if (chevron) gsap.set(chevron, { rotation: targetRotation });
-                return;
-            }
-
-            const wasCollapsed = prevCollapsedRef.current;
-            prevCollapsedRef.current = isCollapsed;
-
-            if (reducedMotion) {
-                if (isCollapsed) {
-                    gsap.set(body, {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingTop: 0,
-                        paddingBottom: 0,
-                        overflow: "hidden",
-                    });
-                } else {
-                    gsap.set(body, { clearProps: "all" });
-                }
-                if (chevron) gsap.set(chevron, { rotation: targetRotation });
-                return;
-            }
-
-            if (chevron) {
-                gsap.to(chevron, {
-                    rotation: targetRotation,
-                    duration: 0.28,
-                    ease: "power2.out",
-                    overwrite: "auto",
-                });
-            }
-
-            if (isCollapsed) {
-                gsap.to(body, {
-                    height: 0,
-                    autoAlpha: 0,
-                    paddingTop: 0,
-                    paddingBottom: 0,
-                    duration: 0.34,
-                    ease: "power2.inOut",
-                    overwrite: "auto",
-                });
-            } else if (wasCollapsed) {
-                gsap.set(body, {
-                    height: "auto",
-                    autoAlpha: 1,
-                    paddingTop: 4,
-                    paddingBottom: 12,
-                });
-                const targetHeight = body.scrollHeight;
-                gsap.fromTo(
-                    body,
-                    {
-                        height: 0,
-                        autoAlpha: 0,
-                        paddingTop: 0,
-                        paddingBottom: 0,
-                    },
-                    {
-                        height: targetHeight,
-                        autoAlpha: 1,
-                        paddingTop: 4,
-                        paddingBottom: 12,
-                        duration: 0.36,
-                        ease: "power2.out",
-                        overwrite: "auto",
-                        clearProps:
-                            "height,paddingTop,paddingBottom,opacity,visibility",
-                    }
-                );
-            } else {
-                gsap.set(body, { clearProps: "all" });
-            }
-        },
-        { scope: panelRef, dependencies: [isCollapsed, sheetState] }
-    );
+    function handleReviewClick() {
+        onReviewConfiguration?.();
+        openSummary();
+    }
 
     if (!product) return null;
 
@@ -250,21 +152,19 @@ export default function ConfiguratorPanel({
                 "
             >
                 <header className="shrink-0">
-                    {onCycleSheetState ? (
+                    {onToggleExpanded ? (
                         <button
                             type="button"
-                            onClick={onCycleSheetState}
-                            aria-expanded={!isCollapsed}
+                            {...headerTouchProps}
+                            aria-expanded={isExpanded}
                             aria-controls="configurator-options-body"
                             aria-label={
-                                sheetState === "collapsed"
-                                    ? "Expand Configure Printer sheet"
-                                    : sheetState === "partial"
-                                      ? "Fully expand Configure Printer sheet"
-                                      : "Collapse Configure Printer sheet"
+                                isExpanded
+                                    ? "Collapse Configure Printer sheet"
+                                    : "Expand Configure Printer sheet"
                             }
                             className={`
-                                flex w-full flex-col px-3.5 text-left
+                                flex w-full flex-col touch-pan-x px-3.5 text-left
                                 focus-visible:outline-2 focus-visible:outline-offset-[-2px]
                                 focus-visible:outline-[#bd101c] md:hidden
                                 ${isCollapsed ? "pb-2 pt-1.5" : "pb-2 pt-2"}
@@ -318,7 +218,7 @@ export default function ConfiguratorPanel({
                     ) : null}
 
                     <div
-                        className={`${onCycleSheetState ? "hidden md:flex" : "flex"} items-center justify-between gap-3 px-4 pb-2 pt-3 md:px-5`}
+                        className={`${onToggleExpanded ? "hidden md:flex" : "flex"} items-center justify-between gap-3 px-4 pb-2 pt-3 md:px-5`}
                     >
                         <div>
                             <h2 className="text-xl font-bold tracking-tight text-slate-900">
@@ -335,7 +235,7 @@ export default function ConfiguratorPanel({
                 <div
                     ref={bodyRef}
                     id="configurator-options-body"
-                    aria-hidden={isCollapsed}
+                    aria-hidden={isMobileViewport && isCollapsed}
                     className={`min-h-0 overflow-hidden px-3.5 md:flex-1 md:overflow-y-auto md:px-5 md:pb-3 md:pt-1 ${
                         isCollapsed
                             ? "flex-none space-y-0 pb-0 pt-0"
@@ -400,7 +300,7 @@ export default function ConfiguratorPanel({
 
                         <Button
                             icon={ArrowRight}
-                            onClick={openSummary}
+                            onClick={handleReviewClick}
                             className={
                                 isCollapsed
                                     ? "min-h-[32px] w-full shrink-0 py-1.5 text-[11px] min-[500px]:w-auto min-[500px]:px-3 md:min-h-[44px] md:w-full md:px-4 md:py-2.5 md:text-sm"

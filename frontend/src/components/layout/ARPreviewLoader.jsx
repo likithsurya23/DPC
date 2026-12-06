@@ -35,7 +35,9 @@ function ARLoaderRouteWatcher() {
         const isExpectedRoute =
             pathname === APP_CONFIG.routes.showroom ||
             (status === "loading-preview" &&
-                (pathname === targetArPath || pathname === targetRawArPath));
+                (pathname === targetArPath ||
+                    pathname === targetRawArPath ||
+                    pathname.startsWith(`${APP_CONFIG.routes.ar}/`)));
 
         if (!isExpectedRoute) {
             dismiss();

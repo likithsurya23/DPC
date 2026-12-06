@@ -3,6 +3,50 @@ import { getAssetURL } from "@/config/apiConfig";
 import { assembleAndExportPrinterGLB } from "./glbExportService";
 
 const CLIENT_AR_PREFIX = "client~";
+const DEVICE_STORAGE_KEY = "dpc:ar-device-id";
+let fallbackDeviceId = "";
+
+function createDeviceId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+    }
+    return `ar_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+// Session-scoped browser device identifier so reloads, exits, and relaunches
+// within the tab count as one device toward the shared session limit.
+export function getStandaloneARClientId() {
+    if (typeof window !== "undefined") {
+        try {
+            const storage = window.sessionStorage;
+            const existing = storage?.getItem(DEVICE_STORAGE_KEY);
+            if (existing) {
+                fallbackDeviceId = existing;
+                return existing;
+            }
+        } catch {
+            // Ignore sessionStorage unavailability
+        }
+
+        if (!fallbackDeviceId) {
+            fallbackDeviceId = createDeviceId();
+        }
+
+        try {
+            const storage = window.sessionStorage;
+            storage?.setItem(DEVICE_STORAGE_KEY, fallbackDeviceId);
+        } catch {
+            // Ignore sessionStorage unavailability
+        }
+
+        return fallbackDeviceId;
+    }
+
+    if (!fallbackDeviceId) {
+        fallbackDeviceId = createDeviceId();
+    }
+    return fallbackDeviceId;
+}
 
 export function isClientARConfigurationId(configurationId) {
     if (typeof configurationId !== "string") {
@@ -112,7 +156,7 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
             }),
         });
 
-        if (!response?.data?.configurationId) {
+        if (!response?.data?.configurationId || !response?.data?.modelURL) {
             throw new Error("Backend returned an invalid AR configuration.");
         }
 
@@ -130,18 +174,77 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
     }
 }
 
+function computeSyncedExpiresAt(expiresAt, serverTime) {
+    if (!expiresAt) return expiresAt;
+    const receivedAtMs = Date.now();
+    const expiresAtMs = new Date(expiresAt).getTime();
+    const serverNowMs = serverTime
+        ? new Date(serverTime).getTime()
+        : receivedAtMs;
+
+    if (!Number.isFinite(expiresAtMs) || !Number.isFinite(serverNowMs)) {
+        return expiresAt;
+    }
+
+    const syncedRemainingMs = Math.max(0, expiresAtMs - serverNowMs);
+    return new Date(receivedAtMs + syncedRemainingMs).toISOString();
+}
+
+export async function createARSession(
+    configurationId,
+    { productId, accessoryIds = [], signal } = {}
+) {
+    const response = await apiRequest("/ar/session", {
+        method: "POST",
+        signal,
+        cache: "no-store",
+        headers: {
+            "Content-Type": "application/json",
+            "Cache-Control": "no-cache",
+        },
+        body: JSON.stringify({
+            configurationId,
+            productId,
+            accessoryIds,
+        }),
+    });
+
+    const session = response?.data;
+    if (!session?.token || !session?.expiresAt || !session?.modelURL) {
+        throw new Error("Backend returned an invalid AR QR session.");
+    }
+
+    return {
+        ...normalizeARConfiguration(session),
+        syncedExpiresAt: computeSyncedExpiresAt(
+            session.expiresAt,
+            session.serverTime
+        ),
+    };
+}
+
 export async function getARConfiguration(
     configurationId,
     { signal } = {}
 ) {
     if (!configurationId) {
-        throw new Error("Missing AR configuration ID.");
+        const error = new Error("Invalid AR link");
+        error.status = 404;
+        error.code = "INVALID_AR_LINK";
+        throw error;
     }
 
     try {
         const response = await apiRequest(
             `/ar/${encodeURIComponent(configurationId)}`,
-            { signal }
+            {
+                signal,
+                cache: "no-store",
+                expectedStatuses: [404, 410],
+                headers: {
+                    "Cache-Control": "no-cache",
+                },
+            }
         );
 
         const configuration = response?.data;
@@ -150,15 +253,68 @@ export async function getARConfiguration(
             throw new Error("AR configuration is missing a 3D model URL.");
         }
 
-        return normalizeARConfiguration(configuration);
+        return {
+            ...normalizeARConfiguration(configuration),
+            syncedExpiresAt: computeSyncedExpiresAt(
+                configuration.expiresAt,
+                configuration.serverTime
+            ),
+        };
     } catch (error) {
-        if (error?.name !== "AbortError") {
-            console.error("[AR] Failed to retrieve AR configuration:", {
-                configurationId,
-                status: error?.status ?? null,
-                message: error?.message ?? String(error),
-            });
+        const isExpectedARState =
+            error?.name === "AbortError" ||
+            error?.status === 404 ||
+            error?.status === 410 ||
+            error?.code === "INVALID_AR_LINK" ||
+            error?.code === "QR_EXPIRED";
+
+        if (!isExpectedARState) {
+            console.error(
+                `[AR] Failed to retrieve AR configuration (${error?.status ?? "network"}): ${error?.message ?? String(error)}`,
+                {
+                    configurationId,
+                    status: error?.status ?? null,
+                }
+            );
         }
         throw error;
     }
+}
+
+export async function claimStandaloneARSession(token, { signal } = {}) {
+    if (!token) {
+        const error = new Error("Invalid AR link");
+        error.status = 404;
+        error.code = "INVALID_AR_LINK";
+        throw error;
+    }
+
+    const clientId = getStandaloneARClientId();
+    const response = await apiRequest(
+        `/ar/${encodeURIComponent(token)}/claim`,
+        {
+            method: "POST",
+            signal,
+            cache: "no-store",
+            expectedStatuses: [400, 403, 404, 410],
+            headers: {
+                "Content-Type": "application/json",
+                "Cache-Control": "no-cache",
+            },
+            body: JSON.stringify({ clientId }),
+        }
+    );
+
+    const configuration = response?.data;
+    if (!configuration?.modelURL) {
+        throw new Error("AR configuration is missing a 3D model URL.");
+    }
+
+    return {
+        ...normalizeARConfiguration(configuration),
+        syncedExpiresAt: computeSyncedExpiresAt(
+            configuration.expiresAt,
+            configuration.serverTime
+        ),
+    };
 }

@@ -402,6 +402,7 @@ canvas {
   .showroom-shell[data-showroom-mode="product"] .showroom-floating-panel {
     flex: 0 0 auto;
     width: 100%;
+    interpolate-size: allow-keywords;
     transition:
       height 0.36s cubic-bezier(0.22, 1, 0.36, 1),
       max-height 0.36s cubic-bezier(0.22, 1, 0.36, 1);
@@ -417,11 +418,6 @@ canvas {
   .showroom-shell[data-showroom-mode="product"][data-sheet-state="collapsed"] .showroom-floating-panel {
     height: auto;
     max-height: 36dvh;
-  }
-
-  .showroom-shell[data-showroom-mode="product"][data-sheet-state="partial"] .showroom-floating-panel {
-    height: 46dvh;
-    max-height: 46dvh;
   }
 
   .showroom-shell[data-showroom-mode="product"][data-sheet-state="full"] .showroom-floating-panel {

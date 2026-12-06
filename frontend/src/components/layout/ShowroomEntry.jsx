@@ -41,7 +41,7 @@ export default function ShowroomEntry({ children }) {
     const [isFadingOut, setIsFadingOut] = useState(false);
 
     const { active: threeActive, progress: threeProgress } =
-        useThreeLoadingProgress();
+        useThreeLoadingProgress({ enabled: entryActive });
     const liveThreeRef = useRef({ active: false, progress: 0, pending: false });
 
     useEffect(() => {
@@ -50,7 +50,7 @@ export default function ShowroomEntry({ children }) {
             progress: threeProgress,
             pending,
         };
-    }, [threeActive, threeProgress, pending]);
+    }, [pending, threeActive, threeProgress]);
 
     const clearTimers = useCallback(() => {
         window.cancelAnimationFrame(rafRef.current);

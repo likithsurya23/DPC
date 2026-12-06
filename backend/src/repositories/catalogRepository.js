@@ -1,3 +1,4 @@
+import { envConfig } from "../config/env.js";
 import Accessory from "../models/Accessory.js";
 import Product from "../models/Product.js";
 import ProductAccessory from "../models/ProductAccessory.js";
@@ -8,15 +9,55 @@ function normalizePrice(value) {
         : null;
 }
 
+function extractModelURLPathname(modelURL = "") {
+    if (typeof modelURL !== "string") return "";
+    const trimmed = modelURL.trim();
+    if (!trimmed) return "";
+
+    if (/^https?:\/\//i.test(trimmed)) {
+        try {
+            return new URL(trimmed).pathname;
+        } catch {
+            return trimmed;
+        }
+    }
+    return trimmed;
+}
+
 function deriveFileFromModelURL(modelURL = "", fallbackFile = "") {
     if (typeof fallbackFile === "string" && fallbackFile.trim()) {
         return fallbackFile.trim();
     }
-    const prefix = "/assets/models/";
-    if (typeof modelURL === "string" && modelURL.startsWith(prefix)) {
-        return decodeURIComponent(modelURL.slice(prefix.length));
+
+    const pathname = extractModelURLPathname(modelURL);
+    if (!pathname) return "";
+
+    const configuredPrefix = `${envConfig.assetsRoute}/models/`;
+    if (pathname.startsWith(configuredPrefix)) {
+        return decodeURIComponent(pathname.slice(configuredPrefix.length));
     }
-    return modelURL;
+
+    const legacyPrefix = "/assets/models/";
+    if (pathname.startsWith(legacyPrefix)) {
+        return decodeURIComponent(pathname.slice(legacyPrefix.length));
+    }
+
+    return pathname.replace(/^\/+/, "");
+}
+
+function normalizeCatalogModelURL(modelURL = "") {
+    if (typeof modelURL !== "string") return "";
+    const trimmed = modelURL.trim();
+    if (!trimmed) return "";
+
+    if (
+        envConfig.assetsRoute !== "/assets" &&
+        trimmed.startsWith("/assets/models/")
+    ) {
+        return `${envConfig.assetsRoute}/models/${trimmed.slice("/assets/models/".length)}`;
+    }
+
+    return trimmed;
 }
 
 export function mapAccessoryToCatalogDto(accessoryDoc, ruleDoc = null) {
@@ -27,14 +68,16 @@ export function mapAccessoryToCatalogDto(accessoryDoc, ruleDoc = null) {
             ? specs.currency.trim()
             : "USD";
 
+    const resolvedModelURL = normalizeCatalogModelURL(accessoryDoc.modelURL);
+
     return {
         id: accessoryDoc.accessoryId,
         name: accessoryDoc.name,
         type: accessoryDoc.type || "accessory",
         description: accessoryDoc.description || "",
-        file: deriveFileFromModelURL(accessoryDoc.modelURL, specs.file),
-        modelPath: accessoryDoc.modelURL,
-        modelURL: accessoryDoc.modelURL,
+        file: deriveFileFromModelURL(resolvedModelURL, specs.file),
+        modelPath: resolvedModelURL,
+        modelURL: resolvedModelURL,
         exclusiveGroup: ruleDoc?.exclusiveGroup ?? null,
         requires: Array.isArray(ruleDoc?.requires) ? ruleDoc.requires : [],
         excludes: Array.isArray(ruleDoc?.excludes) ? ruleDoc.excludes : [],
@@ -73,15 +116,17 @@ export function mapProductToCatalogDto(
         mapAccessoryToCatalogDto(accessoriesById.get(rule.accessoryId), rule)
     );
 
+    const resolvedModelURL = normalizeCatalogModelURL(productDoc.modelURL);
+
     return {
         id: productDoc.productId,
         name: productDoc.name,
         series: productDoc.series || "",
         category: specs.category || productDoc.series || "Multifunction Printer",
         description: productDoc.description || "",
-        file: deriveFileFromModelURL(productDoc.modelURL, specs.file),
-        modelPath: productDoc.modelURL,
-        modelURL: productDoc.modelURL,
+        file: deriveFileFromModelURL(resolvedModelURL, specs.file),
+        modelPath: resolvedModelURL,
+        modelURL: resolvedModelURL,
         rotation: Array.isArray(specs.rotation) ? specs.rotation : [0, 0, 0],
         scale:
             typeof specs.scale === "number" && Number.isFinite(specs.scale)

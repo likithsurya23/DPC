@@ -1,5 +1,16 @@
 import { API_CONFIG } from "@/config/apiConfig";
 
+export function buildApiURL(endpoint) {
+    const baseURL = (API_CONFIG.baseURL || "").replace(
+        /\/+$/,
+        ""
+    );
+
+    const path = String(endpoint || "").replace(/^\/+/, "");
+
+    return baseURL ? `${baseURL}/${path}` : `/${path}`;
+}
+
 export async function apiRequest(
     endpoint,
     options = {}
@@ -7,17 +18,11 @@ export async function apiRequest(
     const {
         signal,
         headers,
+        expectedStatuses = [],
         ...requestOptions
     } = options;
 
-    const baseURL = (API_CONFIG.baseURL || "").replace(
-        /\/+$/,
-        ""
-    );
-
-    const path = endpoint.replace(/^\/+/, "");
-
-    const url = baseURL ? `${baseURL}/${path}` : `/${path}`;
+    const url = buildApiURL(endpoint);
 
     const controller = new AbortController();
     const timeoutMs = API_CONFIG.timeout || 15000;
@@ -51,10 +56,14 @@ export async function apiRequest(
 
         if (!response.ok) {
             let serverMessage = "";
+            let serverCode = null;
             try {
                 const payload = await response.json();
                 if (typeof payload?.message === "string") {
                     serverMessage = payload.message;
+                }
+                if (typeof payload?.code === "string") {
+                    serverCode = payload.code;
                 }
             } catch {
                 // Non-JSON error response
@@ -64,17 +73,25 @@ export async function apiRequest(
                 serverMessage || `API request failed (${response.status})`
             );
             error.status = response.status;
+            error.code = serverCode;
             error.url = url;
             throw error;
         }
 
         return response.json();
     } catch (error) {
-        if (error?.name !== "AbortError") {
+        const isExpected =
+            error?.name === "AbortError" ||
+            expectedStatuses.includes(error?.status);
+        if (!isExpected) {
             const statusLabel = error?.status ?? "NETWORK";
             const message = error?.message ?? String(error);
             console.error(
-                `[API] Request failed [${statusLabel}] ${url}: ${message}`
+                `[API] Request failed [${statusLabel}] ${url}: ${message}`,
+                {
+                    url,
+                    status: error?.status ?? null,
+                }
             );
         }
         throw error;

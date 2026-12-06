@@ -1,7 +1,100 @@
 import {
     prepareARConfiguration,
+    createARSession,
+    claimARSession,
     getARConfiguration,
 } from "../services/arService.js";
+import { envConfig } from "../config/env.js";
+
+export function extractHostnameFromHostHeader(hostHeader) {
+    if (typeof hostHeader !== "string") return "";
+    const trimmed = hostHeader.trim().toLowerCase();
+    if (!trimmed) return "";
+
+    if (trimmed.startsWith("[")) {
+        const endBracket = trimmed.indexOf("]");
+        return endBracket !== -1 ? trimmed.slice(1, endBracket) : "";
+    }
+
+    if (trimmed === "::1") {
+        return "::1";
+    }
+
+    const colonIndex = trimmed.indexOf(":");
+    return colonIndex !== -1 ? trimmed.slice(0, colonIndex) : trimmed;
+}
+
+export function isLoopbackHostHeader(hostHeader) {
+    const hostname = extractHostnameFromHostHeader(hostHeader);
+    return (
+        hostname === "localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "::1"
+    );
+}
+
+export function isSecureARTransport(req) {
+    if (envConfig.requireHttps === false) {
+        return true;
+    }
+
+    // Rely on Express's trust-proxy evaluation instead of reading X-Forwarded-Proto directly.
+    const isHttps =
+        Boolean(req.secure) ||
+        String(req.protocol || "").toLowerCase() === "https";
+
+    if (isHttps) {
+        return true;
+    }
+
+    if (envConfig.requireHttps === true) {
+        return false;
+    }
+
+    const publicHost = req.hostname || req.headers?.host || "";
+    return isLoopbackHostHeader(publicHost);
+}
+
+function setNoStoreHeaders(res) {
+    res.set({
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
+    });
+}
+
+function sendARSessionError(res, error, token, fallbackMessage) {
+    const status = error?.status || 500;
+    if (status === 410) {
+        console.warn("[AR] Session unavailable:", {
+            token,
+            code: error.code || "QR_EXPIRED",
+        });
+        return res.status(410).json({
+            success: false,
+            code: error.code || "QR_EXPIRED",
+            message: error.message || "This QR code has expired",
+        });
+    }
+
+    if (status === 400 || status === 403 || status === 404) {
+        return res.status(status).json({
+            success: false,
+            code: error.code || null,
+            message: error.message,
+        });
+    }
+
+    console.error("[AR] Request failed:", {
+        token,
+        message: error?.message,
+    });
+
+    return res.status(500).json({
+        success: false,
+        message: fallbackMessage,
+    });
+}
 
 export async function prepareAR(req, res) {
     const { productId, accessoryIds } = req.body || {};
@@ -16,6 +109,7 @@ export async function prepareAR(req, res) {
             configurationId: configuration.configurationId,
         });
 
+        res.set("Cache-Control", "no-store");
         return res.status(200).json({
             success: true,
             data: configuration,
@@ -38,37 +132,103 @@ export async function prepareAR(req, res) {
     }
 }
 
+export async function createSession(req, res) {
+    const { configurationId, productId, accessoryIds } = req.body || {};
+    setNoStoreHeaders(res);
+
+    if (!isSecureARTransport(req)) {
+        return res.status(403).json({
+            success: false,
+            code: "HTTPS_REQUIRED",
+            message: "HTTPS is required to issue AR sessions.",
+        });
+    }
+
+    try {
+        const session = await createARSession({
+            configurationId,
+            productId,
+            accessoryIds,
+        });
+
+        console.info("[AR] QR session issued:", {
+            configurationId: session.configurationId,
+            expiresAt: session.expiresAt,
+        });
+
+        return res.status(201).json({
+            success: true,
+            data: session,
+        });
+    } catch (error) {
+        const status = error.status || 500;
+        return res.status(status).json({
+            success: false,
+            code: error.code || null,
+            message:
+                status === 400 || status === 404
+                    ? error.message
+                    : "Unable to create AR QR session.",
+        });
+    }
+}
+
 export async function getAR(req, res) {
     const { configurationId } = req.params;
+    setNoStoreHeaders(res);
+
+    if (!isSecureARTransport(req)) {
+        return res.status(403).json({
+            success: false,
+            code: "HTTPS_REQUIRED",
+            message: "HTTPS is required to access AR sessions.",
+        });
+    }
 
     try {
         const configuration =
             await getARConfiguration(configurationId);
-
-        if (!configuration) {
-            console.warn("[AR] Configuration not found:", {
-                configurationId,
-            });
-
-            return res.status(404).json({
-                success: false,
-                message: "Configuration not found or expired.",
-            });
-        }
 
         return res.json({
             success: true,
             data: configuration,
         });
     } catch (error) {
-        console.error("[AR] Configuration retrieval failed:", {
+        return sendARSessionError(
+            res,
+            error,
             configurationId,
-            message: error.message,
-        });
+            "Unable to retrieve configuration."
+        );
+    }
+}
 
-        return res.status(500).json({
+export async function claimSession(req, res) {
+    const { configurationId: token } = req.params;
+    setNoStoreHeaders(res);
+
+    if (!isSecureARTransport(req)) {
+        return res.status(403).json({
             success: false,
-            message: "Unable to retrieve configuration.",
+            code: "HTTPS_REQUIRED",
+            message: "HTTPS is required for the standalone AR experience.",
         });
+    }
+
+    try {
+        const { clientId } = req.body || {};
+        const configuration = await claimARSession(token, { clientId });
+
+        return res.json({
+            success: true,
+            data: configuration,
+        });
+    } catch (error) {
+        return sendARSessionError(
+            res,
+            error,
+            token,
+            "Unable to start AR session."
+        );
     }
 }
