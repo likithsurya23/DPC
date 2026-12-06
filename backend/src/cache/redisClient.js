@@ -59,17 +59,22 @@ function parseRespValue(buffer, offset = 0) {
             return { value: null, nextOffset: lineEnd + 2 };
         }
         const items = [];
+        let firstError = null;
         let cursor = lineEnd + 2;
         for (let i = 0; i < count; i += 1) {
             const parsed = parseRespValue(buffer, cursor);
             if (!parsed) {
                 return null;
             }
-            if (parsed.error) {
-                return { error: parsed.error, nextOffset: parsed.nextOffset };
+            if (parsed.error && !firstError) {
+                firstError = parsed.error;
+            } else if (!parsed.error) {
+                items.push(parsed.value);
             }
-            items.push(parsed.value);
             cursor = parsed.nextOffset;
+        }
+        if (firstError) {
+            return { error: firstError, nextOffset: cursor };
         }
         return { value: items, nextOffset: cursor };
     }
@@ -135,6 +140,7 @@ export class RedisRespClient {
         this.commandTimeoutMs = commandTimeoutMs;
         this.rejectUnauthorized = rejectUnauthorized;
         this.socket = null;
+        this.connectingSocket = null;
         this.connectPromise = null;
         this.buffer = Buffer.alloc(0);
         this.pending = [];
@@ -153,13 +159,17 @@ export class RedisRespClient {
 
     _cleanupSocket(error = new Error("Redis cache connection closed.")) {
         const sock = this.socket;
+        const connecting = this.connectingSocket;
         this.socket = null;
+        this.connectingSocket = null;
         this.connectPromise = null;
         this.buffer = Buffer.alloc(0);
-        if (sock) {
-            sock.removeAllListeners();
-            if (!sock.destroyed) {
-                sock.destroy();
+        for (const s of [sock, connecting]) {
+            if (s) {
+                s.removeAllListeners();
+                if (!s.destroyed) {
+                    s.destroy();
+                }
             }
         }
         this._rejectAllPending(error);
@@ -217,12 +227,12 @@ export class RedisRespClient {
             throw new Error("Redis cache client is closed.");
         }
 
-        if (this.socket && !this.socket.destroyed) {
-            return;
-        }
-
         if (this.connectPromise) {
             return this.connectPromise;
+        }
+
+        if (this.socket && !this.socket.destroyed) {
+            return;
         }
 
         this.connectPromise = (async () => {
@@ -238,12 +248,16 @@ export class RedisRespClient {
                       })
                     : net.createConnection({ host, port });
 
+                this.connectingSocket = socket;
                 const connectEvent = useTls ? "secureConnect" : "connect";
                 const connectTimer =
                     this.connectTimeoutMs > 0
                         ? setTimeout(() => {
                               if (!settled) {
                                   settled = true;
+                                  if (this.connectingSocket === socket) {
+                                      this.connectingSocket = null;
+                                  }
                                   socket.destroy();
                                   reject(
                                       new Error(
@@ -256,9 +270,21 @@ export class RedisRespClient {
                 connectTimer?.unref?.();
 
                 socket.once(connectEvent, () => {
-                    if (settled) return;
+                    if (settled || this.closed) {
+                        if (this.connectingSocket === socket) {
+                            this.connectingSocket = null;
+                        }
+                        if (connectTimer) clearTimeout(connectTimer);
+                        socket.destroy();
+                        if (!settled) {
+                            settled = true;
+                            reject(new Error("Redis cache client is closed."));
+                        }
+                        return;
+                    }
                     settled = true;
                     if (connectTimer) clearTimeout(connectTimer);
+                    this.connectingSocket = null;
                     this.socket = socket;
                     socket.on("data", (data) => this._onData(data));
                     socket.on("error", (err) => this._cleanupSocket(err));
@@ -267,6 +293,9 @@ export class RedisRespClient {
                 });
 
                 socket.once("error", (err) => {
+                    if (this.connectingSocket === socket) {
+                        this.connectingSocket = null;
+                    }
                     if (settled) return;
                     settled = true;
                     if (connectTimer) clearTimeout(connectTimer);
@@ -274,6 +303,10 @@ export class RedisRespClient {
                     reject(err);
                 });
             });
+
+            if (this.closed) {
+                throw new Error("Redis cache client is closed.");
+            }
 
             if (this.config.password) {
                 const authArgs = this.config.username
@@ -305,10 +338,16 @@ export class RedisRespClient {
     async close() {
         this.closed = true;
         const sock = this.socket;
+        const connecting = this.connectingSocket;
         this.socket = null;
+        this.connectingSocket = null;
         this.connectPromise = null;
         this.buffer = Buffer.alloc(0);
         this._rejectAllPending(new Error("Redis cache client closed."));
+
+        if (connecting && !connecting.destroyed) {
+            connecting.destroy();
+        }
 
         if (!sock || sock.destroyed) {
             return;

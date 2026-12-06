@@ -2,15 +2,21 @@ import { envConfig } from "../config/env.js";
 import { RedisRespClient } from "./redisClient.js";
 
 const SAFE_AR_TOKEN = /^[a-zA-Z0-9_-]{16,128}$/;
+const DEFAULT_EXPIRED_MARKER_TTL_MS = 5 * 60 * 1000;
 
 const CLAIM_SESSION_LUA = `
 local key = KEYS[1]
+local expiredKey = KEYS[2]
 local clientId = ARGV[1]
-local nowMs = tonumber(ARGV[2])
-local nowIso = ARGV[3]
-local fallbackLimit = tonumber(ARGV[4])
+local fallbackLimit = tonumber(ARGV[2])
+local markerTtlMs = tonumber(ARGV[3])
+local t = redis.call("TIME")
+local nowMs = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
 local raw = redis.call("GET", key)
 if not raw then
+    if redis.call("EXISTS", expiredKey) == 1 then
+        return {"expired"}
+    end
     return {"not_found"}
 end
 local pttl = redis.call("PTTL", key)
@@ -18,6 +24,7 @@ local session = cjson.decode(raw)
 local expiresAtMs = tonumber(session._expiresAtMs or 0)
 if (pttl == -2) or (pttl == 0) or (expiresAtMs <= nowMs) then
     redis.call("DEL", key)
+    redis.call("SET", expiredKey, "1", "PX", markerTtlMs)
     return {"expired", raw}
 end
 if clientId == "" then
@@ -38,19 +45,53 @@ end
 if (not found) and (#devices >= limit) then
     return {"device_limit", raw, tostring(limit)}
 end
+local newlyAdmitted = "0"
 if not found then
     table.insert(devices, clientId)
+    newlyAdmitted = "1"
 end
 session.devices = devices
 session.maxDevices = limit
-session.lastAccessedAt = nowIso
+session.lastAccessedAtMs = nowMs
 local updated = cjson.encode(session)
-local ttlToKeep = pttl
-if ttlToKeep <= 0 then
-    ttlToKeep = math.max(1, expiresAtMs - nowMs)
-end
+local ttlToKeep = math.max(1, expiresAtMs - nowMs)
 redis.call("SET", key, updated, "PX", ttlToKeep)
-return {"active", updated}
+return {"active", updated, newlyAdmitted}
+`;
+
+const RELEASE_CLAIM_LUA = `
+local key = KEYS[1]
+local clientId = ARGV[1]
+local t = redis.call("TIME")
+local nowMs = (tonumber(t[1]) * 1000) + math.floor(tonumber(t[2]) / 1000)
+local raw = redis.call("GET", key)
+if not raw then
+    return 0
+end
+local session = cjson.decode(raw)
+local expiresAtMs = tonumber(session._expiresAtMs or 0)
+if expiresAtMs <= nowMs then
+    redis.call("DEL", key)
+    return 0
+end
+local devices = session.devices or {}
+local nextDevices = {}
+local removed = 0
+for _, id in ipairs(devices) do
+    if id == clientId then
+        removed = 1
+    else
+        table.insert(nextDevices, id)
+    end
+end
+if removed == 0 then
+    return 0
+end
+session.devices = nextDevices
+local updated = cjson.encode(session)
+local ttlToKeep = math.max(1, expiresAtMs - nowMs)
+redis.call("SET", key, updated, "PX", ttlToKeep)
+return 1
 `;
 
 let activeSessionCache = null;
@@ -104,9 +145,17 @@ function serializeCacheRecord(record) {
  * eviction, intended for local development and single-instance tests.
  */
 export class InMemoryARSessionCache {
-    constructor({ cleanupIntervalMs = 30 * 1000 } = {}) {
+    constructor({
+        cleanupIntervalMs = 30 * 1000,
+        expiredMarkerTtlMs = DEFAULT_EXPIRED_MARKER_TTL_MS,
+    } = {}) {
         this.provider = "memory";
         this.sessions = new Map();
+        this.expiredMarkers = new Map();
+        this.expiredMarkerTtlMs =
+            Number.isFinite(expiredMarkerTtlMs) && expiredMarkerTtlMs > 0
+                ? expiredMarkerTtlMs
+                : DEFAULT_EXPIRED_MARKER_TTL_MS;
         this.cleanupIntervalMs =
             Number.isFinite(cleanupIntervalMs) && cleanupIntervalMs > 0
                 ? cleanupIntervalMs
@@ -118,12 +167,22 @@ export class InMemoryARSessionCache {
         this.cleanupTimer.unref?.();
     }
 
+    _markExpired(token, nowMs = Date.now()) {
+        this.expiredMarkers.set(token, nowMs + this.expiredMarkerTtlMs);
+    }
+
     pruneExpired(nowMs = Date.now()) {
         let removed = 0;
         for (const [token, session] of this.sessions.entries()) {
             if (isSessionExpiredRecord(session, nowMs)) {
                 this.sessions.delete(token);
+                this._markExpired(token, nowMs);
                 removed += 1;
+            }
+        }
+        for (const [token, markerExpiresAtMs] of this.expiredMarkers.entries()) {
+            if (nowMs >= markerExpiresAtMs) {
+                this.expiredMarkers.delete(token);
             }
         }
         return removed;
@@ -135,33 +194,45 @@ export class InMemoryARSessionCache {
         }
 
         const nowMs = Date.now();
-        this.pruneExpired(nowMs);
 
         const prepared = serializeCacheRecord(record);
         if (prepared._expiresAtMs <= nowMs) {
             throw new Error("AR session expiration must be in the future.");
         }
 
+        this.expiredMarkers.delete(prepared.token);
         this.sessions.set(prepared.token, prepared);
         return serializeExternalSession(prepared);
     }
 
-    async get(token) {
+    async getStatus(token) {
         if (!isValidARToken(token)) {
-            return null;
+            return { status: "not_found", session: null };
         }
 
+        const nowMs = Date.now();
         const existing = this.sessions.get(token);
         if (!existing) {
-            return null;
+            const markerExpiresAtMs = this.expiredMarkers.get(token);
+            if (markerExpiresAtMs && nowMs < markerExpiresAtMs) {
+                return { status: "expired", session: null };
+            }
+            this.expiredMarkers.delete(token);
+            return { status: "not_found", session: null };
         }
 
-        if (isSessionExpiredRecord(existing)) {
+        if (isSessionExpiredRecord(existing, nowMs)) {
             this.sessions.delete(token);
-            return null;
+            this._markExpired(token, nowMs);
+            return { status: "expired", session: null };
         }
 
-        return serializeExternalSession(existing);
+        return { status: "active", session: serializeExternalSession(existing) };
+    }
+
+    async get(token) {
+        const res = await this.getStatus(token);
+        return res.status === "active" ? res.session : null;
     }
 
     async claim(token, clientId, { maxDevices = 5 } = {}) {
@@ -169,13 +240,20 @@ export class InMemoryARSessionCache {
             return { status: "not_found" };
         }
 
+        const nowMs = Date.now();
         const existing = this.sessions.get(token);
         if (!existing) {
+            const markerExpiresAtMs = this.expiredMarkers.get(token);
+            if (markerExpiresAtMs && nowMs < markerExpiresAtMs) {
+                return { status: "expired" };
+            }
+            this.expiredMarkers.delete(token);
             return { status: "not_found" };
         }
 
-        if (isSessionExpiredRecord(existing)) {
+        if (isSessionExpiredRecord(existing, nowMs)) {
             this.sessions.delete(token);
+            this._markExpired(token, nowMs);
             return {
                 status: "expired",
                 session: serializeExternalSession(existing),
@@ -203,6 +281,7 @@ export class InMemoryARSessionCache {
             this.sessions.set(token, refreshed);
             return {
                 status: "active",
+                newlyAdmitted: false,
                 session: serializeExternalSession(refreshed),
             };
         }
@@ -224,8 +303,23 @@ export class InMemoryARSessionCache {
         this.sessions.set(token, updated);
         return {
             status: "active",
+            newlyAdmitted: true,
             session: serializeExternalSession(updated),
         };
+    }
+
+    async release(token, clientId) {
+        const normalizedClientId = normalizeClientId(clientId);
+        if (!isValidARToken(token) || !normalizedClientId) return false;
+        const existing = this.sessions.get(token);
+        if (!existing) return false;
+        const devices = Array.isArray(existing.devices) ? existing.devices : [];
+        if (!devices.includes(normalizedClientId)) return false;
+        this.sessions.set(token, {
+            ...existing,
+            devices: devices.filter((id) => id !== normalizedClientId),
+        });
+        return true;
     }
 
     async close() {
@@ -234,6 +328,7 @@ export class InMemoryARSessionCache {
             this.cleanupTimer = null;
         }
         this.sessions.clear();
+        this.expiredMarkers.clear();
     }
 }
 
@@ -248,6 +343,7 @@ export class RedisARSessionCache {
         connectTimeoutMs = 5000,
         commandTimeoutMs = 5000,
         rejectUnauthorized = true,
+        expiredMarkerTtlMs = DEFAULT_EXPIRED_MARKER_TTL_MS,
         client = null,
     } = {}) {
         if (!client && !url) {
@@ -258,6 +354,10 @@ export class RedisARSessionCache {
 
         this.provider = "redis";
         this.keyPrefix = keyPrefix || "dpc:ar:session:";
+        this.expiredMarkerTtlMs =
+            Number.isFinite(expiredMarkerTtlMs) && expiredMarkerTtlMs > 0
+                ? expiredMarkerTtlMs
+                : DEFAULT_EXPIRED_MARKER_TTL_MS;
         this.client =
             client ||
             new RedisRespClient(url, {
@@ -269,6 +369,10 @@ export class RedisARSessionCache {
 
     _buildKey(token) {
         return `${this.keyPrefix}${token}`;
+    }
+
+    _buildExpiredKey(token) {
+        return `${this.keyPrefix}expired:${token}`;
     }
 
     async save(record) {
@@ -283,7 +387,7 @@ export class RedisARSessionCache {
             throw new Error("AR session expiration must be in the future.");
         }
 
-        await this.client.command(
+        const setResult = await this.client.command(
             "SET",
             this._buildKey(prepared.token),
             JSON.stringify(prepared),
@@ -291,28 +395,52 @@ export class RedisARSessionCache {
             String(Math.ceil(ttlMs)),
             "NX"
         );
+        if (setResult !== "OK") {
+            throw new Error("Failed to store AR session token in Redis cache.");
+        }
 
         return serializeExternalSession(prepared);
     }
 
-    async get(token) {
+    async getStatus(token) {
         if (!isValidARToken(token)) {
-            return null;
+            return { status: "not_found", session: null };
         }
 
         const key = this._buildKey(token);
         const raw = await this.client.command("GET", key);
         if (!raw) {
-            return null;
+            const expiredMarker = await this.client.command(
+                "GET",
+                this._buildExpiredKey(token)
+            );
+            return {
+                status: expiredMarker ? "expired" : "not_found",
+                session: null,
+            };
         }
 
         const parsed = JSON.parse(raw);
         if (isSessionExpiredRecord(parsed)) {
             await this.client.command("DEL", key).catch(() => {});
-            return null;
+            await this.client
+                .command(
+                    "SET",
+                    this._buildExpiredKey(token),
+                    "1",
+                    "PX",
+                    String(this.expiredMarkerTtlMs)
+                )
+                .catch(() => {});
+            return { status: "expired", session: null };
         }
 
-        return serializeExternalSession(parsed);
+        return { status: "active", session: serializeExternalSession(parsed) };
+    }
+
+    async get(token) {
+        const res = await this.getStatus(token);
+        return res.status === "active" ? res.session : null;
     }
 
     async claim(token, clientId, { maxDevices = 5 } = {}) {
@@ -321,22 +449,20 @@ export class RedisARSessionCache {
         }
 
         const normalizedClientId = normalizeClientId(clientId);
-        const nowMs = Date.now();
-        const nowIso = new Date(nowMs).toISOString();
         const limit = resolveMaxDevices(null, maxDevices);
 
         const result = await this.client.command(
             "EVAL",
             CLAIM_SESSION_LUA,
-            "1",
+            "2",
             this._buildKey(token),
+            this._buildExpiredKey(token),
             normalizedClientId,
-            String(nowMs),
-            nowIso,
-            String(limit)
+            String(limit),
+            String(this.expiredMarkerTtlMs)
         );
 
-        const [status, rawSession, reportedLimit] = Array.isArray(result)
+        const [status, rawSession, extra] = Array.isArray(result)
             ? result
             : ["not_found"];
 
@@ -348,11 +474,32 @@ export class RedisARSessionCache {
             return {
                 status,
                 session,
-                maxDevices: Number(reportedLimit) || limit,
+                maxDevices: Number(extra) || limit,
+            };
+        }
+
+        if (status === "active") {
+            return {
+                status,
+                newlyAdmitted: extra === "1",
+                session,
             };
         }
 
         return session ? { status, session } : { status };
+    }
+
+    async release(token, clientId) {
+        const normalizedClientId = normalizeClientId(clientId);
+        if (!isValidARToken(token) || !normalizedClientId) return false;
+        const removed = await this.client.command(
+            "EVAL",
+            RELEASE_CLAIM_LUA,
+            "1",
+            this._buildKey(token),
+            normalizedClientId
+        );
+        return Number(removed) === 1;
     }
 
     async close() {
