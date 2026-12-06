@@ -7,6 +7,7 @@ import { envConfig } from "./config/env.js";
 import arRoutes from "./routes/arRoutes.js";
 import configurationRoutes from "./routes/configurationRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
+import proposalRoutes from "./routes/proposalRoutes.js";
 
 const app = express();
 
@@ -97,6 +98,7 @@ app.get(`${envConfig.apiPrefix}/health`, (req, res) => {
 // Product, configuration & AR routes
 app.use(`${envConfig.apiPrefix}/products`, productRoutes);
 app.use(`${envConfig.apiPrefix}/configurations`, configurationRoutes);
+app.use(`${envConfig.apiPrefix}/proposals`, proposalRoutes);
 app.use(`${envConfig.apiPrefix}/ar`, arRoutes);
 
 export default app;

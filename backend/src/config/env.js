@@ -87,8 +87,6 @@ function resolveARSessionCacheProvider(rawValue, cacheUrl) {
 export const envConfig = {
     port: Number(process.env.PORT || 5000),
     host: trimEnv(process.env.HOST) || "0.0.0.0",
-    frontendUrl: trimEnv(process.env.FRONTEND_URL).replace(/\/+$/, ""),
-    publicApiUrl: trimEnv(process.env.PUBLIC_API_URL).replace(/\/+$/, ""),
     allowedOrigins: [
         ...new Set(
             rawOrigins
@@ -102,7 +100,6 @@ export const envConfig = {
     requireHttps: parseOptionalBoolean(process.env.REQUIRE_HTTPS),
     apiPrefix: normalizeRoutePath(process.env.API_PREFIX, "/api/v1"),
     assetsRoute: normalizeRoutePath(process.env.ASSETS_ROUTE, "/assets"),
-    arRoute: normalizeRoutePath(process.env.AR_ROUTE, "/ar"),
     arLiveRoute: normalizeRoutePath(process.env.AR_LIVE_ROUTE, "/ar/live"),
     arSessionTtlMs: parsePositiveInt(process.env.AR_SESSION_TTL_MS, 180 * 1000),
     arSessionMaxDevices: parsePositiveInt(process.env.AR_SESSION_MAX_DEVICES, 5),
