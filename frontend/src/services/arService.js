@@ -63,15 +63,29 @@ async function verifyModelAssetReady(modelURL, { signal } = {}) {
 
     for (let attempt = 0; attempt < 2; attempt++) {
         if (signal?.aborted) return;
+        const attemptController = new AbortController();
+        const timeoutId = setTimeout(() => {
+            attemptController.abort(new Error("Asset HEAD check timed out"));
+        }, 8000);
+        const onCallerAbort = () => attemptController.abort(signal?.reason);
+        if (signal) {
+            signal.addEventListener("abort", onCallerAbort, { once: true });
+        }
+
         try {
             const res = await fetch(modelURL, {
                 method: "HEAD",
-                signal,
+                signal: attemptController.signal,
                 cache: "no-store",
             });
             if (res.ok) return;
         } catch {
             // Retry briefly if Render disk flush or edge cache is warming
+        } finally {
+            clearTimeout(timeoutId);
+            if (signal) {
+                signal.removeEventListener("abort", onCallerAbort);
+            }
         }
         if (attempt === 0) {
             await sleepWithSignal(350, signal).catch(() => {});
@@ -228,7 +242,7 @@ export function normalizeARConfiguration(configuration) {
 
 export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
     const key = JSON.stringify([productId, [...accessoryIds].sort()]);
-    if (inFlightPrepares.has(key)) {
+    if (!signal && inFlightPrepares.has(key)) {
         return inFlightPrepares.get(key);
     }
 
@@ -295,11 +309,13 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
         }
     })();
 
-    inFlightPrepares.set(key, requestPromise);
+    if (!signal) {
+        inFlightPrepares.set(key, requestPromise);
+    }
     try {
         return await requestPromise;
     } finally {
-        if (inFlightPrepares.get(key) === requestPromise) {
+        if (!signal && inFlightPrepares.get(key) === requestPromise) {
             inFlightPrepares.delete(key);
         }
     }
@@ -326,7 +342,7 @@ export async function createARSession(
     { productId, accessoryIds = [], signal } = {}
 ) {
     const key = JSON.stringify([configurationId || "", productId || "", [...accessoryIds].sort()]);
-    if (inFlightSessions.has(key)) {
+    if (!signal && inFlightSessions.has(key)) {
         return inFlightSessions.get(key);
     }
 
@@ -353,25 +369,28 @@ export async function createARSession(
                 throw new Error("Backend returned an invalid AR QR session.");
             }
 
+            const syncedExpiresAt = computeSyncedExpiresAt(
+                session.expiresAt,
+                session.serverTime
+            );
             const normalized = normalizeARConfiguration(session);
             await verifyModelAssetReady(normalized.modelURL, { signal });
 
             return {
                 ...normalized,
-                syncedExpiresAt: computeSyncedExpiresAt(
-                    session.expiresAt,
-                    session.serverTime
-                ),
+                syncedExpiresAt,
             };
         },
         { maxRetries: 2, baseDelayMs: 900, signal }
     );
 
-    inFlightSessions.set(key, sessionPromise);
+    if (!signal) {
+        inFlightSessions.set(key, sessionPromise);
+    }
     try {
         return await sessionPromise;
     } finally {
-        if (inFlightSessions.get(key) === sessionPromise) {
+        if (!signal && inFlightSessions.get(key) === sessionPromise) {
             inFlightSessions.delete(key);
         }
     }

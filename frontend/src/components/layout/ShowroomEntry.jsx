@@ -351,6 +351,9 @@ export default function ShowroomEntry({ children }) {
             }
             transitionPhaseRef.current = "exiting";
             setShowLoader(showEntrance);
+            if (showEntrance && loaderRef.current) {
+                gsap.set(loaderRef.current, { autoAlpha: 1 });
+            }
             setDisplayProgress(0);
             setIsTransitioning(true);
 
@@ -448,8 +451,8 @@ function ShowroomLoadingScreen({ loaderRef, progress }) {
         if (!el || prefersReducedMotion()) return;
         gsap.fromTo(
             el,
-            { opacity: 0 },
-            { opacity: 1, duration: 0.2, ease: "power2.out" }
+            { autoAlpha: 0 },
+            { autoAlpha: 1, duration: 0.2, ease: "power2.out" }
         );
     }, [loaderRef]);
 
