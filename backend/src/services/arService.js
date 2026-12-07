@@ -136,10 +136,11 @@ export async function startAsyncARPreparation({
             });
         })
         .catch((error) => {
+            console.error("[AR] Async preparation failed:", error);
             arPreparationJobs.set(jobId, {
                 status: "failed",
                 configuration: null,
-                message: error?.message || "Unable to prepare AR configuration.",
+                message: "Unable to prepare AR configuration.",
                 updatedAt: Date.now(),
             });
         });

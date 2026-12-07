@@ -10,11 +10,12 @@ const router = Router();
 router.get("/", async (req, res) => {
     try {
         const catalogProducts = await getAllActiveCatalogProducts();
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
-        return res.json({
+        const payload = JSON.stringify({
             success: true,
             data: catalogProducts,
         });
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+        return res.type("application/json").send(payload);
     } catch (error) {
         console.error("[Products] Failed to load products:", error.message);
         return res.status(500).json({
@@ -35,11 +36,12 @@ router.get("/:id", async (req, res) => {
             });
         }
 
-        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
-        return res.json({
+        const payload = JSON.stringify({
             success: true,
             data: product,
         });
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+        return res.type("application/json").send(payload);
     } catch (error) {
         console.error(
             `[Products] Failed to load product "${req.params.id}":`,

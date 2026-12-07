@@ -19,7 +19,6 @@ import {
 
 import { Euler, Quaternion } from "three";
 import { envConfig } from "../config/env.js";
-import { getCatalogProductById } from "../repositories/catalogRepository.js";
 import { findConfigurationRecordById } from "../repositories/configurationRepository.js";
 import { validateAndResolveConfiguration } from "../validators/configurationValidator.js";
 import {
@@ -29,6 +28,8 @@ import {
 
 const inFlightGenerations = new Map();
 const inFlightRecoveries = new Map();
+const failedRecoveries = new Map();
+const NEGATIVE_RECOVERY_TTL_MS = 60 * 1000;
 
 function buildGeneratedAssetURL(kind, filename) {
     return `${envConfig.assetsRoute}/models/generated/${kind}/${filename}`;
@@ -318,6 +319,14 @@ export async function recoverGeneratedAssetIfMissing(kind, filename) {
     }
 
     const lockKey = `${kind}:${configurationId}`;
+    const failedUntil = failedRecoveries.get(lockKey);
+    if (failedUntil && Date.now() < failedUntil) {
+        return null;
+    }
+    if (failedUntil) {
+        failedRecoveries.delete(lockKey);
+    }
+
     if (inFlightRecoveries.has(lockKey)) {
         return inFlightRecoveries.get(lockKey);
     }
@@ -326,6 +335,7 @@ export async function recoverGeneratedAssetIfMissing(kind, filename) {
         try {
             const record = await findConfigurationRecordById(configurationId);
             if (!record?.productId) {
+                failedRecoveries.set(lockKey, Date.now() + NEGATIVE_RECOVERY_TTL_MS);
                 return null;
             }
 
@@ -335,15 +345,18 @@ export async function recoverGeneratedAssetIfMissing(kind, filename) {
                     accessoryIds: record.accessoryIds || [],
                 });
 
-            await generateGLB(product, accessories, orderedAccessoryIds);
+            const generated = await generateGLB(product, accessories, orderedAccessoryIds);
+            if (generated?.configurationId && generated.configurationId !== configurationId) {
+                console.warn("[GLB] Recovery generated mismatched configurationId:", {
+                    requested: configurationId,
+                    generated: generated.configurationId,
+                });
+            }
             await access(targetPath);
+            failedRecoveries.delete(lockKey);
             return targetPath;
         } catch (err) {
-            const catalogFallback = await getCatalogProductById(
-                configurationId,
-                { includeInactive: true }
-            ).catch(() => null);
-            void catalogFallback;
+            failedRecoveries.set(lockKey, Date.now() + NEGATIVE_RECOVERY_TTL_MS);
             console.warn("[GLB] Generated asset recovery failed:", {
                 configurationId,
                 kind,
