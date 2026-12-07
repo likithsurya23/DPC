@@ -92,6 +92,15 @@ export default function ProductAssembly({
         setAssemblySize(size);
     }, [size, setAssemblySize]);
 
+    // Signal real 3D scene readiness once the assembled model commits to the scene graph
+    useEffect(() => {
+        if (!model || typeof window === "undefined") return;
+        const rafId = window.requestAnimationFrame(() => {
+            window.dispatchEvent(new CustomEvent("dpc:showroom-ready"));
+        });
+        return () => window.cancelAnimationFrame(rafId);
+    }, [model]);
+
     useLayoutEffect(() => {
         const accessoryParts = parts.slice(1);
         const selectedIds = new Set(accessoryParts.map((part) => part.id));

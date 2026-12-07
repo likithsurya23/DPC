@@ -27,8 +27,8 @@ const montserrat = Montserrat({
 const EntryContext = createContext(null);
 const RouteTransitionContext = createContext(null);
 
-const EXIT_DURATION_S = 0.2;
-const ENTER_DURATION_S = 0.3;
+const EXIT_DURATION_S = 0.28;
+const ENTER_DURATION_S = 0.42;
 const ENTRANCE_MIN_MS = 1400;
 const LOADER_SHOW_DELAY_MS = 280;
 const ASSET_WAIT_FALLBACK_MS = 8000;
@@ -63,12 +63,14 @@ export default function ShowroomEntry({ children }) {
 
     const veilRef = useRef(null);
     const contentRef = useRef(null);
+    const loaderRef = useRef(null);
     const loaderDelayTimerRef = useRef(null);
     const safetyTimerRef = useRef(null);
     const rafRef = useRef(null);
     const transitionPhaseRef = useRef("idle");
     const targetPathRef = useRef("");
     const showEntranceRef = useRef(false);
+    const showroomSceneReadyRef = useRef(false);
     const prevPathnameRef = useRef(null);
 
     const [pending, startTransition] = useTransition();
@@ -100,6 +102,7 @@ export default function ShowroomEntry({ children }) {
     const killActiveTweens = useCallback(() => {
         if (veilRef.current) gsap.killTweensOf(veilRef.current);
         if (contentRef.current) gsap.killTweensOf(contentRef.current);
+        if (loaderRef.current) gsap.killTweensOf(loaderRef.current);
     }, []);
 
     const finishTransition = useCallback(() => {
@@ -118,10 +121,10 @@ export default function ShowroomEntry({ children }) {
         clearAllTimers();
         killActiveTweens();
         transitionPhaseRef.current = "entering";
-        setShowLoader(false);
 
         const veil = veilRef.current;
         const content = contentRef.current;
+        const loader = loaderRef.current;
 
         if (prefersReducedMotion() || !veil || !content) {
             if (veil) gsap.set(veil, { autoAlpha: 0 });
@@ -131,6 +134,14 @@ export default function ShowroomEntry({ children }) {
         }
 
         gsap.set([veil, content], { willChange: "opacity, transform" });
+
+        if (loader) {
+            gsap.to(loader, {
+                autoAlpha: 0,
+                duration: 0.26,
+                ease: "power2.out",
+            });
+        }
 
         gsap.to(veil, {
             autoAlpha: 0,
@@ -152,13 +163,22 @@ export default function ShowroomEntry({ children }) {
         );
     }, [clearAllTimers, finishTransition, killActiveTweens]);
 
-    // Watch Three.js asset readiness (and optional Showroom entrance animation)
+    useEffect(() => {
+        const handleShowroomReady = () => {
+            showroomSceneReadyRef.current = true;
+        };
+        window.addEventListener("dpc:showroom-ready", handleShowroomReady);
+        return () =>
+            window.removeEventListener("dpc:showroom-ready", handleShowroomReady);
+    }, []);
+
+    // Watch Three.js asset & scene readiness (and optional Showroom entrance animation)
     const beginThreeReadinessWait = useCallback(() => {
         clearAllTimers();
 
         const startTime = performance.now();
         const showEntrance = showEntranceRef.current;
-        const minDurationMs = showEntrance ? ENTRANCE_MIN_MS : 60;
+        const minDurationMs = showEntrance ? ENTRANCE_MIN_MS : 0;
         let currentProgress = showEntrance ? 0 : 12;
 
         if (showEntrance) {
@@ -168,7 +188,9 @@ export default function ShowroomEntry({ children }) {
             loaderDelayTimerRef.current = window.setTimeout(() => {
                 if (
                     transitionPhaseRef.current === "waiting-three" &&
-                    (liveThreeRef.current.active || liveThreeRef.current.pending)
+                    (liveThreeRef.current.active ||
+                        liveThreeRef.current.pending ||
+                        !showroomSceneReadyRef.current)
                 ) {
                     setShowLoader(true);
                 }
@@ -193,25 +215,33 @@ export default function ShowroomEntry({ children }) {
 
             const elapsed = performance.now() - startTime;
             const minDone = elapsed >= minDurationMs;
-            const ready = minDone && !isPending && !isThreeActive;
+            const sceneReady = showroomSceneReadyRef.current;
+            const ready = minDone && !isPending && !isThreeActive && sceneReady;
 
-            if (ready && currentProgress >= 99) {
+            if (ready && (!showEntrance || currentProgress >= 99)) {
                 setDisplayProgress(100);
                 revealDestination();
                 return;
             }
 
             const timeProgress = showEntrance
-                ? Math.min(100, (elapsed / minDurationMs) * 100)
+                ? Math.min(100, (elapsed / Math.max(1, minDurationMs)) * 100)
                 : 95;
             const rawTarget = isThreeActive
                 ? Math.min(timeProgress, Math.max(0, rawThreeProgress))
                 : timeProgress;
             const target = ready ? 100 : Math.min(99, rawTarget);
 
-            currentProgress = ready && currentProgress >= 98
-                ? 100
-                : Math.min(100, Math.max(currentProgress, currentProgress + (target - currentProgress) * 0.22));
+            currentProgress =
+                ready && currentProgress >= 98
+                    ? 100
+                    : Math.min(
+                          100,
+                          Math.max(
+                              currentProgress,
+                              currentProgress + (target - currentProgress) * 0.22
+                          )
+                      );
             setDisplayProgress(currentProgress);
 
             rafRef.current = window.requestAnimationFrame(tick);
@@ -316,6 +346,9 @@ export default function ShowroomEntry({ children }) {
 
             targetPathRef.current = targetBasePath;
             showEntranceRef.current = showEntrance;
+            if (waitForThree) {
+                showroomSceneReadyRef.current = false;
+            }
             transitionPhaseRef.current = "exiting";
             setShowLoader(showEntrance);
             setDisplayProgress(0);
@@ -396,19 +429,33 @@ export default function ShowroomEntry({ children }) {
                 />
 
                 {showLoader && (
-                    <ShowroomLoadingScreen progress={displayProgress} />
+                    <ShowroomLoadingScreen
+                        loaderRef={loaderRef}
+                        progress={displayProgress}
+                    />
                 )}
             </EntryContext.Provider>
         </RouteTransitionContext.Provider>
     );
 }
 
-function ShowroomLoadingScreen({ progress }) {
+function ShowroomLoadingScreen({ loaderRef, progress }) {
     const clampedProgress = Math.min(100, Math.max(0, progress));
     const roundedProgress = Math.round(clampedProgress);
 
+    useEffect(() => {
+        const el = loaderRef?.current;
+        if (!el || prefersReducedMotion()) return;
+        gsap.fromTo(
+            el,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.2, ease: "power2.out" }
+        );
+    }, [loaderRef]);
+
     return (
         <div
+            ref={loaderRef}
             role="status"
             aria-live="polite"
             aria-label="Loading virtual product catalogue"

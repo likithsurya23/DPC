@@ -4,7 +4,80 @@ import { assembleAndExportPrinterGLB } from "./glbExportService";
 
 const CLIENT_AR_PREFIX = "client~";
 const DEVICE_STORAGE_KEY = "dpc:ar-device-id";
+const AR_PREPARE_TIMEOUT_MS = 45000;
+const inFlightPrepares = new Map();
+const inFlightSessions = new Map();
 let fallbackDeviceId = "";
+
+function isTransientARError(error, callerSignal) {
+    if (callerSignal?.aborted) return false;
+    const status = error?.status;
+    if (status === 400 || status === 401 || status === 403 || status === 404 || status === 410) {
+        return false;
+    }
+    if (status === 408 || status === 429 || status === 502 || status === 503 || status === 504) {
+        return true;
+    }
+    // Network error or request timeout abort
+    return error?.name === "AbortError" || status === undefined || status === null;
+}
+
+function sleepWithSignal(ms, signal) {
+    return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(signal.reason || new DOMException("Aborted", "AbortError"));
+            return;
+        }
+        const timer = setTimeout(() => {
+            if (signal) signal.removeEventListener("abort", onAbort);
+            resolve();
+        }, ms);
+        const onAbort = () => {
+            clearTimeout(timer);
+            reject(signal.reason || new DOMException("Aborted", "AbortError"));
+        };
+        if (signal) {
+            signal.addEventListener("abort", onAbort, { once: true });
+        }
+    });
+}
+
+async function withARRetry(fn, { maxRetries = 2, baseDelayMs = 900, signal } = {}) {
+    let attempt = 0;
+    while (true) {
+        try {
+            return await fn();
+        } catch (error) {
+            if (attempt >= maxRetries || !isTransientARError(error, signal)) {
+                throw error;
+            }
+            const delay = baseDelayMs * 2 ** attempt + Math.round(Math.random() * 250);
+            attempt += 1;
+            await sleepWithSignal(delay, signal);
+        }
+    }
+}
+
+async function verifyModelAssetReady(modelURL, { signal } = {}) {
+    if (!modelURL || modelURL.startsWith("blob:")) return;
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (signal?.aborted) return;
+        try {
+            const res = await fetch(modelURL, {
+                method: "HEAD",
+                signal,
+                cache: "no-store",
+            });
+            if (res.ok) return;
+        } catch {
+            // Retry briefly if Render disk flush or edge cache is warming
+        }
+        if (attempt === 0) {
+            await sleepWithSignal(350, signal).catch(() => {});
+        }
+    }
+}
 
 function createDeviceId() {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -154,36 +227,81 @@ export function normalizeARConfiguration(configuration) {
 }
 
 export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
-    try {
-        const response = await apiRequest("/ar/prepare", {
-            method: "POST",
-            signal,
+    const key = JSON.stringify([productId, [...accessoryIds].sort()]);
+    if (inFlightPrepares.has(key)) {
+        return inFlightPrepares.get(key);
+    }
 
-            headers: {
-                "Content-Type": "application/json",
-            },
+    const requestPromise = (async () => {
+        try {
+            const initial = await withARRetry(
+                () =>
+                    apiRequest("/ar/prepare/async", {
+                        method: "POST",
+                        signal,
+                        timeoutMs: AR_PREPARE_TIMEOUT_MS,
+                        headers: {
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            productId,
+                            accessoryIds,
+                        }),
+                    }),
+                { maxRetries: 2, baseDelayMs: 900, signal }
+            );
 
-            body: JSON.stringify({
-                productId,
-                accessoryIds,
-            }),
-        });
+            if (initial?.status === "ready" && initial?.data?.configurationId && initial?.data?.modelURL) {
+                return initial.data;
+            }
 
-        if (!response?.data?.configurationId || !response?.data?.modelURL) {
+            if (initial?.jobId) {
+                const deadline = Date.now() + AR_PREPARE_TIMEOUT_MS;
+                while (Date.now() < deadline) {
+                    await sleepWithSignal(850, signal);
+                    const statusRes = await withARRetry(
+                        () =>
+                            apiRequest(`/ar/prepare/${encodeURIComponent(initial.jobId)}`, {
+                                method: "GET",
+                                signal,
+                                timeoutMs: 15000,
+                                cache: "no-store",
+                            }),
+                        { maxRetries: 1, baseDelayMs: 600, signal }
+                    );
+
+                    if (
+                        statusRes?.status === "ready" &&
+                        statusRes?.data?.configurationId &&
+                        statusRes?.data?.modelURL
+                    ) {
+                        return statusRes.data;
+                    }
+                }
+                throw new Error("AR preparation timed out. Please try again.");
+            }
+
             throw new Error("Backend returned an invalid AR configuration.");
+        } catch (error) {
+            if (error?.name !== "AbortError") {
+                console.error("[AR] Failed to prepare AR configuration:", {
+                    productId,
+                    accessoryIds,
+                    status: error?.status ?? null,
+                    message: error?.message ?? String(error),
+                });
+            }
+            throw error;
         }
+    })();
 
-        return response.data;
-    } catch (error) {
-        if (error?.name !== "AbortError") {
-            console.error("[AR] Failed to prepare AR configuration:", {
-                productId,
-                accessoryIds,
-                status: error?.status ?? null,
-                message: error?.message ?? String(error),
-            });
+    inFlightPrepares.set(key, requestPromise);
+    try {
+        return await requestPromise;
+    } finally {
+        if (inFlightPrepares.get(key) === requestPromise) {
+            inFlightPrepares.delete(key);
         }
-        throw error;
     }
 }
 
@@ -207,33 +325,56 @@ export async function createARSession(
     configurationId,
     { productId, accessoryIds = [], signal } = {}
 ) {
-    const response = await apiRequest("/ar/session", {
-        method: "POST",
-        signal,
-        cache: "no-store",
-        headers: {
-            "Content-Type": "application/json",
-            "Cache-Control": "no-cache",
-        },
-        body: JSON.stringify({
-            configurationId,
-            productId,
-            accessoryIds,
-        }),
-    });
-
-    const session = response?.data;
-    if (!session?.token || !session?.expiresAt || !session?.modelURL) {
-        throw new Error("Backend returned an invalid AR QR session.");
+    const key = JSON.stringify([configurationId || "", productId || "", [...accessoryIds].sort()]);
+    if (inFlightSessions.has(key)) {
+        return inFlightSessions.get(key);
     }
 
-    return {
-        ...normalizeARConfiguration(session),
-        syncedExpiresAt: computeSyncedExpiresAt(
-            session.expiresAt,
-            session.serverTime
-        ),
-    };
+    const sessionPromise = withARRetry(
+        async () => {
+            const response = await apiRequest("/ar/session", {
+                method: "POST",
+                signal,
+                timeoutMs: AR_PREPARE_TIMEOUT_MS,
+                cache: "no-store",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Cache-Control": "no-cache",
+                },
+                body: JSON.stringify({
+                    configurationId,
+                    productId,
+                    accessoryIds,
+                }),
+            });
+
+            const session = response?.data;
+            if (!session?.token || !session?.expiresAt || !session?.modelURL) {
+                throw new Error("Backend returned an invalid AR QR session.");
+            }
+
+            const normalized = normalizeARConfiguration(session);
+            await verifyModelAssetReady(normalized.modelURL, { signal });
+
+            return {
+                ...normalized,
+                syncedExpiresAt: computeSyncedExpiresAt(
+                    session.expiresAt,
+                    session.serverTime
+                ),
+            };
+        },
+        { maxRetries: 2, baseDelayMs: 900, signal }
+    );
+
+    inFlightSessions.set(key, sessionPromise);
+    try {
+        return await sessionPromise;
+    } finally {
+        if (inFlightSessions.get(key) === sessionPromise) {
+            inFlightSessions.delete(key);
+        }
+    }
 }
 
 export async function getARConfiguration(

@@ -28,6 +28,7 @@ import HotspotDetails from "@/features/hotspots/HotspotDetails";
 import ConfigurationSummary from "@/features/summary/ConfigurationSummary";
 import { useProducts } from "@/hooks/useProducts";
 import { useConfiguration } from "@/hooks/useConfiguration";
+import { warmBackend } from "@/services/api";
 import {
     createARSession,
     normalizeARConfiguration,
@@ -452,6 +453,7 @@ export default function ShowroomOverlay({ canvas = null }) {
 
     useEffect(() => {
         if (isSummaryOpen) {
+            warmBackend();
             routeTransition?.prefetch?.(`${APP_CONFIG.routes.ar}/preview`);
         }
     }, [isSummaryOpen, routeTransition]);
