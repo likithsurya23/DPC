@@ -137,9 +137,30 @@ export default function ShowroomEntry({ children }) {
         if (loader) {
             gsap.to(loader, {
                 autoAlpha: 0,
-                duration: 0.26,
+                duration: 0.24,
                 ease: "power2.out",
+                onComplete: () => {
+                    gsap.to(veil, {
+                        autoAlpha: 0,
+                        duration: ENTER_DURATION_S,
+                        ease: "power3.out",
+                    });
+
+                    gsap.fromTo(
+                        content,
+                        { opacity: 0.94, y: 6 },
+                        {
+                            opacity: 1,
+                            y: 0,
+                            duration: ENTER_DURATION_S,
+                            ease: "power3.out",
+                            clearProps: "opacity,transform,willChange",
+                            onComplete: finishTransition,
+                        }
+                    );
+                },
             });
+            return;
         }
 
         gsap.to(veil, {
@@ -207,7 +228,16 @@ export default function ShowroomEntry({ children }) {
 
             if (ready && (!showEntrance || currentProgress >= 99)) {
                 setDisplayProgress(100);
-                revealDestination();
+                if (showEntrance) {
+                    // Let the 150ms CSS progress bar fill to 100% before revealing the showroom
+                    loaderDelayTimerRef.current = window.setTimeout(() => {
+                        if (transitionPhaseRef.current === "waiting-three") {
+                            revealDestination();
+                        }
+                    }, 160);
+                } else {
+                    revealDestination();
+                }
                 return;
             }
 
