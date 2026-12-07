@@ -657,7 +657,7 @@ git diff --check
 git diff --cached --stat
 ```
 
-### Maintainers and license
+### License
 
 This project's source code is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 Likith D`). Third-party libraries retain their respective licenses. Confirm company policy and authorization before redistributing proprietary SHARP branding, 3D models, screenshots, or customer information.
 
