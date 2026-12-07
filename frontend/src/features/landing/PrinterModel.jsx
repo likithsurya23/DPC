@@ -3,15 +3,12 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useGLTF } from "@react-three/drei";
 
-import { APP_CONFIG } from "@/config/appConfig";
-import { getAssetURL } from "@/config/apiConfig";
 import { PRODUCT_LAYER, setObjectLayer } from "@/utils/modelUtils";
 
-import { LANDING_SCENE_CONFIG } from "./landingConfig";
-
-const LANDING_SHOWCASE_URL = getAssetURL(
-    `${APP_CONFIG.api.assetsRoute}/models/products/Landing-Showcase-TU11.glb`
-);
+import {
+    LANDING_SCENE_CONFIG,
+    LANDING_SHOWCASE_URL,
+} from "./landingConfig";
 
 export default function PrinterModel({
     position = [0, 0, 0],

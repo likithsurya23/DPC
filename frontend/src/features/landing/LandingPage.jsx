@@ -8,7 +8,6 @@ import {
     useShowroomEntry,
 } from "@/components/layout/ShowroomEntry";
 import { APP_CONFIG } from "@/config/appConfig";
-import { getAssetURL } from "@/config/apiConfig";
 import { warmBackend } from "@/services/api";
 
 import HeroContent from "./HeroContent";
@@ -16,6 +15,7 @@ import { WebGLFallback } from "./ShowroomScene";
 import {
     getResponsiveLayoutConfig,
     getViewportLayout,
+    LANDING_SHOWCASE_URL,
 } from "./landingConfig";
 import { useLandingAnimation } from "./useLandingAnimation";
 
@@ -71,11 +71,7 @@ export default function LandingPage({ fontClassName = "" }) {
             warmBackend();
             routeTransition?.prefetch?.(APP_CONFIG.routes.showroom);
             try {
-                useGLTF.preload(
-                    getAssetURL(
-                        `${APP_CONFIG.api.assetsRoute}/models/products/Landing-Showcase-TU11.glb`
-                    )
-                );
+                useGLTF.preload(LANDING_SHOWCASE_URL);
             } catch {
                 // Ignore preload errors
             }

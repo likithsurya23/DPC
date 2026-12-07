@@ -1,3 +1,10 @@
+import { APP_CONFIG } from "@/config/appConfig";
+import { getAssetURL } from "@/config/apiConfig";
+
+export const LANDING_SHOWCASE_URL = getAssetURL(
+    `${APP_CONFIG.api.assetsRoute}/models/products/Landing-Showcase-TU11.glb`
+);
+
 export const LANDING_ACCESSORY_IDS = [
     "tray-de12",
     "finisher-fn15",
