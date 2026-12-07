@@ -30,7 +30,6 @@ const RouteTransitionContext = createContext(null);
 const EXIT_DURATION_S = 0.28;
 const ENTER_DURATION_S = 0.42;
 const ENTRANCE_MIN_MS = 1400;
-const LOADER_SHOW_DELAY_MS = 280;
 const ASSET_WAIT_FALLBACK_MS = 8000;
 
 function prefersReducedMotion() {
@@ -183,18 +182,6 @@ export default function ShowroomEntry({ children }) {
 
         if (showEntrance) {
             setShowLoader(true);
-        } else {
-            // Delay showing loader slightly so cached assets transition with zero loader
-            loaderDelayTimerRef.current = window.setTimeout(() => {
-                if (
-                    transitionPhaseRef.current === "waiting-three" &&
-                    (liveThreeRef.current.active ||
-                        liveThreeRef.current.pending ||
-                        !showroomSceneReadyRef.current)
-                ) {
-                    setShowLoader(true);
-                }
-            }, LOADER_SHOW_DELAY_MS);
         }
 
         // Bounded fallback so slow/failed GLB fetches never block navigation
@@ -325,6 +312,11 @@ export default function ShowroomEntry({ children }) {
                 return;
             }
 
+            const shouldPlayEntrance =
+                Boolean(showEntrance) &&
+                currentPath === APP_CONFIG.routes.home &&
+                targetBasePath === APP_CONFIG.routes.showroom;
+
             clearAllTimers();
             killActiveTweens();
             prefetch(href);
@@ -345,13 +337,13 @@ export default function ShowroomEntry({ children }) {
             }
 
             targetPathRef.current = targetBasePath;
-            showEntranceRef.current = showEntrance;
+            showEntranceRef.current = shouldPlayEntrance;
             if (waitForThree) {
                 showroomSceneReadyRef.current = false;
             }
             transitionPhaseRef.current = "exiting";
-            setShowLoader(showEntrance);
-            if (showEntrance && loaderRef.current) {
+            setShowLoader(shouldPlayEntrance);
+            if (shouldPlayEntrance && loaderRef.current) {
                 gsap.set(loaderRef.current, { autoAlpha: 1 });
             }
             setDisplayProgress(0);
@@ -386,7 +378,7 @@ export default function ShowroomEntry({ children }) {
                         ) {
                             revealDestination();
                         }
-                    }, showEntrance ? ASSET_WAIT_FALLBACK_MS : 1200);
+                    }, shouldPlayEntrance ? ASSET_WAIT_FALLBACK_MS : 1200);
                 },
             });
         },

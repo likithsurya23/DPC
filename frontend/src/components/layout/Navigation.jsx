@@ -10,7 +10,7 @@ import { useConfigurationStore } from "@/stores/useConfigurationStore";
 import { useProductStore } from "@/stores/useProductStore";
 import { useShowroomStore } from "@/stores/useShowroomStore";
 
-import { useRouteTransition, useShowroomEntry } from "./ShowroomEntry";
+import { useRouteTransition } from "./ShowroomEntry";
 
 const navigationItems = [
     {
@@ -48,7 +48,6 @@ function resetToCatalogueState({ mountedInShowroom }) {
 }
 
 export default function Navigation() {
-    const enterShowroom = useShowroomEntry();
     const routeTransition = useRouteTransition();
     const pathname = usePathname();
 
@@ -67,7 +66,9 @@ export default function Navigation() {
                         if (pathname === APP_CONFIG.routes.home) {
                             event.preventDefault();
                             resetToCatalogueState({ mountedInShowroom: false });
-                            enterShowroom?.();
+                            routeTransition?.navigate?.(item.href, {
+                                waitForThree: true,
+                            });
                             return;
                         }
 
