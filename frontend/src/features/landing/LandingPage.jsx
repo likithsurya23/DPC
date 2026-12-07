@@ -8,7 +8,8 @@ import {
     useShowroomEntry,
 } from "@/components/layout/ShowroomEntry";
 import { APP_CONFIG } from "@/config/appConfig";
-import { SHOWROOM_CONFIG } from "@/config/showroomConfig";
+import { getAssetURL } from "@/config/apiConfig";
+import { warmBackend } from "@/services/api";
 
 import HeroContent from "./HeroContent";
 import { WebGLFallback } from "./ShowroomScene";
@@ -67,11 +68,14 @@ export default function LandingPage({ fontClassName = "" }) {
         const frame = requestAnimationFrame(() => {
             updateViewport();
             setWebglSupported(detectWebGLSupport());
+            warmBackend();
             routeTransition?.prefetch?.(APP_CONFIG.routes.showroom);
             try {
-                if (SHOWROOM_CONFIG.product?.modelURL) {
-                    useGLTF.preload(SHOWROOM_CONFIG.product.modelURL);
-                }
+                useGLTF.preload(
+                    getAssetURL(
+                        `${APP_CONFIG.api.assetsRoute}/models/products/Landing-Showcase-TU11.glb`
+                    )
+                );
             } catch {
                 // Ignore preload errors
             }
