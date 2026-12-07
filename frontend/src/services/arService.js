@@ -257,9 +257,10 @@ export async function prepareAR(
                 const deadline = Date.now() + AR_PREPARE_TIMEOUT_MS;
                 while (Date.now() < deadline) {
                     await sleepWithSignal(850, signal);
+                    const statusQuery = issueSession ? "?session=1" : "";
                     const statusRes = await withARRetry(
                         () =>
-                            apiRequest(`/ar/prepare/${encodeURIComponent(initial.jobId)}`, {
+                            apiRequest(`/ar/prepare/${encodeURIComponent(initial.jobId)}${statusQuery}`, {
                                 method: "GET",
                                 signal,
                                 timeoutMs: 15000,

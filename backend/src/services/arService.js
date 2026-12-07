@@ -180,17 +180,26 @@ export async function startAsyncARPreparation({
         .then(async (configuration) => {
             const currentJob = arPreparationJobs.get(jobId);
             const shouldIssue = currentJob?.issueSession || issueSession;
-            const sessionData = shouldIssue
-                ? await issueSessionForGenerated(configuration, {
-                      productId: product.id,
-                      accessoryIds: orderedAccessoryIds,
-                  })
-                : null;
+            let sessionData = null;
+            let sessionError = "";
+
+            if (shouldIssue) {
+                try {
+                    sessionData = await issueSessionForGenerated(configuration, {
+                        productId: product.id,
+                        accessoryIds: orderedAccessoryIds,
+                    });
+                } catch (err) {
+                    console.error("[AR] Async session issuance failed:", err);
+                    sessionError = "Unable to create AR QR session.";
+                }
+            }
 
             arPreparationJobs.set(jobId, {
                 status: "ready",
                 configuration,
                 sessionData,
+                sessionError,
                 issueSession: shouldIssue,
                 productId: product.id,
                 orderedAccessoryIds,
@@ -204,6 +213,7 @@ export async function startAsyncARPreparation({
                 status: "failed",
                 configuration: null,
                 sessionData: null,
+                sessionError: "",
                 message: "Unable to prepare AR configuration.",
                 updatedAt: Date.now(),
             });
@@ -212,7 +222,10 @@ export async function startAsyncARPreparation({
     return { status: "pending", jobId };
 }
 
-export function getARPreparationStatus(jobId) {
+export function getARPreparationStatus(
+    jobId,
+    { includeSession = false, requireSession = false } = {}
+) {
     pruneExpiredJobs();
     if (typeof jobId !== "string" || !/^[a-f0-9]{16,64}$/.test(jobId)) {
         return null;
@@ -220,9 +233,28 @@ export function getARPreparationStatus(jobId) {
     const job = arPreparationJobs.get(jobId) || null;
     if (!job) return null;
     if (job.status === "ready") {
+        if (requireSession && job.sessionError) {
+            return {
+                ...job,
+                status: "failed",
+                configuration: null,
+                message: job.sessionError,
+            };
+        }
+
+        if (includeSession && job.sessionData) {
+            return {
+                ...job,
+                configuration: {
+                    ...job.sessionData,
+                    serverTime: new Date().toISOString(),
+                },
+            };
+        }
+
         return {
             ...job,
-            configuration: job.sessionData || job.configuration,
+            configuration: job.configuration,
         };
     }
     return job;

@@ -527,13 +527,35 @@ export default function ShowroomOverlay({ canvas = null }) {
                 if (clientResult.status === "fulfilled") {
                     const clientConfig = clientResult.value;
                     if (backendResult.status === "fulfilled" && backendResult.value?.token) {
-                        const backendSession = backendResult.value;
-                        configuration = {
-                            ...backendSession,
-                            modelURL: clientConfig.modelURL,
-                            iosURL: backendSession.iosURL || clientConfig.iosURL,
-                            isClientExport: true,
-                        };
+                        let backendSession = backendResult.value;
+                        const expiresMs = backendSession.syncedExpiresAt
+                            ? new Date(backendSession.syncedExpiresAt).getTime()
+                            : NaN;
+                        if (Number.isFinite(expiresMs) && Date.now() + 10_000 >= expiresMs) {
+                            try {
+                                backendSession = await createARSession(
+                                    backendSession.configurationId,
+                                    {
+                                        productId: product.id,
+                                        accessoryIds: currentAccessoryIds,
+                                        signal: controller.signal,
+                                    }
+                                );
+                            } catch {
+                                backendSession = null;
+                            }
+                        }
+
+                        if (backendSession?.token) {
+                            configuration = {
+                                ...backendSession,
+                                modelURL: clientConfig.modelURL,
+                                iosURL: backendSession.iosURL || clientConfig.iosURL,
+                                isClientExport: true,
+                            };
+                        } else {
+                            configuration = clientConfig;
+                        }
                     } else {
                         configuration = clientConfig;
                     }

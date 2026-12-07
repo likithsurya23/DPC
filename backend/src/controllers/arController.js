@@ -171,7 +171,21 @@ export async function prepareARAsync(req, res) {
 export function getPrepareStatus(req, res) {
     setNoStoreHeaders(res);
     const { jobId } = req.params;
-    const job = getARPreparationStatus(jobId);
+    const isSecure = isSecureARTransport(req);
+    const requireSession = req.query?.session === "1";
+
+    if (requireSession && !isSecure) {
+        return res.status(403).json({
+            success: false,
+            code: "HTTPS_REQUIRED",
+            message: "HTTPS is required to issue AR sessions.",
+        });
+    }
+
+    const job = getARPreparationStatus(jobId, {
+        includeSession: isSecure,
+        requireSession,
+    });
 
     if (!job) {
         return res.status(404).json({
