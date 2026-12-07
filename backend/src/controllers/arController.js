@@ -124,12 +124,22 @@ function sendARSessionError(res, error, token, fallbackMessage) {
 }
 
 export async function prepareARAsync(req, res) {
-    const { productId, accessoryIds } = req.body || {};
+    const { productId, accessoryIds, issueSession } = req.body || {};
+    const shouldIssueSession = Boolean(issueSession);
+
+    if (shouldIssueSession && !isSecureARTransport(req)) {
+        return res.status(403).json({
+            success: false,
+            code: "HTTPS_REQUIRED",
+            message: "HTTPS is required to issue AR sessions.",
+        });
+    }
 
     try {
         const result = await startAsyncARPreparation({
             productId,
             accessoryIds,
+            issueSession: shouldIssueSession,
         });
 
         res.set("Cache-Control", "no-store");

@@ -94,9 +94,46 @@ function pruneExpiredJobs() {
     }
 }
 
+async function issueSessionForGenerated(generated, { productId = "", accessoryIds = [] } = {}) {
+    const token = randomBytes(24).toString("base64url");
+    const nowMs = Date.now();
+    const createdAt = new Date(nowMs).toISOString();
+    const expiresAt = new Date(nowMs + getARSessionTtlMs()).toISOString();
+    const maxDevices = getARSessionMaxDevices();
+
+    const resolvedProductId = generated.productId || productId || "";
+    const resolvedAccessoryIds = Array.isArray(generated.accessoryIds)
+        ? [...generated.accessoryIds]
+        : orderedAccessoryIdsFallback(accessoryIds);
+
+    await getARSessionCache().save({
+        token,
+        configurationId: generated.configurationId,
+        productId: resolvedProductId,
+        accessoryIds: resolvedAccessoryIds,
+        createdAt,
+        expiresAt,
+        maxDevices,
+        devices: [],
+    });
+
+    return {
+        ...generated,
+        productId: resolvedProductId,
+        accessoryIds: resolvedAccessoryIds,
+        token,
+        expiresAt,
+        serverTime: new Date().toISOString(),
+        maxDevices,
+        activeDeviceCount: 0,
+        mobileURL: buildMobileSessionURL(token),
+    };
+}
+
 export async function startAsyncARPreparation({
     productId,
     accessoryIds = [],
+    issueSession = false,
 } = {}) {
     pruneExpiredJobs();
 
@@ -111,26 +148,52 @@ export async function startAsyncARPreparation({
     const existingJob = arPreparationJobs.get(jobId);
     if (existingJob?.status === "ready" && existingJob.configuration) {
         existingJob.updatedAt = Date.now();
-        return { status: "ready", jobId, configuration: existingJob.configuration };
+        const configuration = issueSession
+            ? await issueSessionForGenerated(existingJob.configuration, {
+                  productId: product.id,
+                  accessoryIds: orderedAccessoryIds,
+              })
+            : existingJob.configuration;
+        return { status: "ready", jobId, configuration };
     }
     if (existingJob?.status === "pending") {
         existingJob.updatedAt = Date.now();
+        if (issueSession) {
+            existingJob.issueSession = true;
+        }
         return { status: "pending", jobId };
     }
 
     const job = {
         status: "pending",
         configuration: null,
+        sessionData: null,
+        issueSession: Boolean(issueSession),
+        productId: product.id,
+        orderedAccessoryIds,
         message: "",
         updatedAt: Date.now(),
     };
     arPreparationJobs.set(jobId, job);
 
     generateGLB(product, accessories, orderedAccessoryIds)
-        .then((configuration) => {
+        .then(async (configuration) => {
+            const currentJob = arPreparationJobs.get(jobId);
+            const shouldIssue = currentJob?.issueSession || issueSession;
+            const sessionData = shouldIssue
+                ? await issueSessionForGenerated(configuration, {
+                      productId: product.id,
+                      accessoryIds: orderedAccessoryIds,
+                  })
+                : null;
+
             arPreparationJobs.set(jobId, {
                 status: "ready",
                 configuration,
+                sessionData,
+                issueSession: shouldIssue,
+                productId: product.id,
+                orderedAccessoryIds,
                 message: "",
                 updatedAt: Date.now(),
             });
@@ -140,6 +203,7 @@ export async function startAsyncARPreparation({
             arPreparationJobs.set(jobId, {
                 status: "failed",
                 configuration: null,
+                sessionData: null,
                 message: "Unable to prepare AR configuration.",
                 updatedAt: Date.now(),
             });
@@ -153,7 +217,15 @@ export function getARPreparationStatus(jobId) {
     if (typeof jobId !== "string" || !/^[a-f0-9]{16,64}$/.test(jobId)) {
         return null;
     }
-    return arPreparationJobs.get(jobId) || null;
+    const job = arPreparationJobs.get(jobId) || null;
+    if (!job) return null;
+    if (job.status === "ready") {
+        return {
+            ...job,
+            configuration: job.sessionData || job.configuration,
+        };
+    }
+    return job;
 }
 
 export async function prepareARConfiguration({
@@ -189,39 +261,7 @@ export async function createARSession({
         );
     }
 
-    const token = randomBytes(24).toString("base64url");
-    const nowMs = Date.now();
-    const createdAt = new Date(nowMs).toISOString();
-    const expiresAt = new Date(nowMs + getARSessionTtlMs()).toISOString();
-    const maxDevices = getARSessionMaxDevices();
-
-    const resolvedProductId = generated.productId || productId || "";
-    const resolvedAccessoryIds = Array.isArray(generated.accessoryIds)
-        ? [...generated.accessoryIds]
-        : orderedAccessoryIdsFallback(accessoryIds);
-
-    await getARSessionCache().save({
-        token,
-        configurationId: generated.configurationId,
-        productId: resolvedProductId,
-        accessoryIds: resolvedAccessoryIds,
-        createdAt,
-        expiresAt,
-        maxDevices,
-        devices: [],
-    });
-
-    return {
-        ...generated,
-        productId: resolvedProductId,
-        accessoryIds: resolvedAccessoryIds,
-        token,
-        expiresAt,
-        serverTime: new Date().toISOString(),
-        maxDevices,
-        activeDeviceCount: 0,
-        mobileURL: buildMobileSessionURL(token),
-    };
+    return issueSessionForGenerated(generated, { productId, accessoryIds });
 }
 
 function orderedAccessoryIdsFallback(accessoryIds) {
