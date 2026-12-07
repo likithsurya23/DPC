@@ -58,41 +58,6 @@ async function withARRetry(fn, { maxRetries = 2, baseDelayMs = 900, signal } = {
     }
 }
 
-async function verifyModelAssetReady(modelURL, { signal } = {}) {
-    if (!modelURL || modelURL.startsWith("blob:")) return;
-
-    for (let attempt = 0; attempt < 2; attempt++) {
-        if (signal?.aborted) return;
-        const attemptController = new AbortController();
-        const timeoutId = setTimeout(() => {
-            attemptController.abort(new Error("Asset HEAD check timed out"));
-        }, 8000);
-        const onCallerAbort = () => attemptController.abort(signal?.reason);
-        if (signal) {
-            signal.addEventListener("abort", onCallerAbort, { once: true });
-        }
-
-        try {
-            const res = await fetch(modelURL, {
-                method: "HEAD",
-                signal: attemptController.signal,
-                cache: "no-store",
-            });
-            if (res.ok) return;
-        } catch {
-            // Retry briefly if Render disk flush or edge cache is warming
-        } finally {
-            clearTimeout(timeoutId);
-            if (signal) {
-                signal.removeEventListener("abort", onCallerAbort);
-            }
-        }
-        if (attempt === 0) {
-            await sleepWithSignal(350, signal).catch(() => {});
-        }
-    }
-}
-
 function createDeviceId() {
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
         return crypto.randomUUID();
@@ -240,11 +205,29 @@ export function normalizeARConfiguration(configuration) {
     };
 }
 
-export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
-    const key = JSON.stringify([productId, [...accessoryIds].sort()]);
+export async function prepareAR(
+    productId,
+    accessoryIds = [],
+    { signal, issueSession = false } = {}
+) {
+    const key = JSON.stringify([productId, [...accessoryIds].sort(), Boolean(issueSession)]);
     if (!signal && inFlightPrepares.has(key)) {
         return inFlightPrepares.get(key);
     }
+
+    const formatPreparedResult = (data) => {
+        const normalized = normalizeARConfiguration(data);
+        if (data?.token && data?.expiresAt) {
+            return {
+                ...normalized,
+                syncedExpiresAt: computeSyncedExpiresAt(
+                    data.expiresAt,
+                    data.serverTime
+                ),
+            };
+        }
+        return normalized;
+    };
 
     const requestPromise = (async () => {
         try {
@@ -260,13 +243,14 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
                         body: JSON.stringify({
                             productId,
                             accessoryIds,
+                            issueSession: Boolean(issueSession),
                         }),
                     }),
                 { maxRetries: 2, baseDelayMs: 900, signal }
             );
 
             if (initial?.status === "ready" && initial?.data?.configurationId && initial?.data?.modelURL) {
-                return initial.data;
+                return formatPreparedResult(initial.data);
             }
 
             if (initial?.jobId) {
@@ -289,7 +273,7 @@ export async function prepareAR(productId, accessoryIds = [], { signal } = {}) {
                         statusRes?.data?.configurationId &&
                         statusRes?.data?.modelURL
                     ) {
-                        return statusRes.data;
+                        return formatPreparedResult(statusRes.data);
                     }
                 }
                 throw new Error("AR preparation timed out. Please try again.");
@@ -374,7 +358,6 @@ export async function createARSession(
                 session.serverTime
             );
             const normalized = normalizeARConfiguration(session);
-            await verifyModelAssetReady(normalized.modelURL, { signal });
 
             return {
                 ...normalized,

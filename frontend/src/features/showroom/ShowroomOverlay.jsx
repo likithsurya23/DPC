@@ -507,24 +507,44 @@ export default function ShowroomOverlay({ canvas = null }) {
             let configuration = null;
 
             if (APP_CONFIG.ar.clientSideExport) {
-                try {
-                    configuration = await prepareClientAR({
+                const [clientResult, backendResult] = await Promise.allSettled([
+                    prepareClientAR({
                         product,
                         accessories: activeAccessoryModels,
                         accessoryIds: currentAccessoryIds,
                         signal: controller.signal,
-                    });
-                } catch (clientExportError) {
-                    if (
-                        clientExportError?.name === "AbortError" ||
-                        controller.signal.aborted
-                    ) {
-                        throw clientExportError;
+                    }),
+                    prepareAR(product.id, currentAccessoryIds, {
+                        signal: controller.signal,
+                        issueSession: true,
+                    }),
+                ]);
+
+                if (controller.signal.aborted) {
+                    return;
+                }
+
+                if (clientResult.status === "fulfilled") {
+                    const clientConfig = clientResult.value;
+                    if (backendResult.status === "fulfilled" && backendResult.value?.token) {
+                        const backendSession = backendResult.value;
+                        configuration = {
+                            ...backendSession,
+                            modelURL: clientConfig.modelURL,
+                            iosURL: backendSession.iosURL || clientConfig.iosURL,
+                            isClientExport: true,
+                        };
+                    } else {
+                        configuration = clientConfig;
                     }
+                } else if (backendResult.status === "fulfilled") {
                     console.warn(
                         "[AR] Client-side GLB export failed, falling back to backend:",
-                        clientExportError
+                        clientResult.reason
                     );
+                    configuration = backendResult.value;
+                } else {
+                    throw clientResult.reason || backendResult.reason;
                 }
             }
 
@@ -532,13 +552,15 @@ export default function ShowroomOverlay({ canvas = null }) {
                 const prepared = await prepareAR(
                     product.id,
                     currentAccessoryIds,
-                    { signal: controller.signal }
+                    { signal: controller.signal, issueSession: true }
                 );
-                configuration = await createARSession(prepared.configurationId, {
-                    productId: product.id,
-                    accessoryIds: currentAccessoryIds,
-                    signal: controller.signal,
-                });
+                configuration = prepared?.token
+                    ? prepared
+                    : await createARSession(prepared.configurationId, {
+                          productId: product.id,
+                          accessoryIds: currentAccessoryIds,
+                          signal: controller.signal,
+                      });
             }
 
             if (!configuration?.configurationId || !configuration?.modelURL) {
