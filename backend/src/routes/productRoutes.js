@@ -10,6 +10,7 @@ const router = Router();
 router.get("/", async (req, res) => {
     try {
         const catalogProducts = await getAllActiveCatalogProducts();
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
         return res.json({
             success: true,
             data: catalogProducts,
@@ -34,6 +35,7 @@ router.get("/:id", async (req, res) => {
             });
         }
 
+        res.set("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
         return res.json({
             success: true,
             data: product,

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { envConfig } from "./config/env.js";
+import { recoverGeneratedAssetIfMissing } from "./services/glbService.js";
 import arRoutes from "./routes/arRoutes.js";
 import configurationRoutes from "./routes/configurationRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
@@ -55,6 +56,16 @@ app.use(
 );
 
 app.use(express.json());
+
+// Recover missing generated AR assets on-demand across ephemeral backend restarts
+app.get(`${envConfig.assetsRoute}/models/generated/:kind/:filename`, async (req, res, next) => {
+    try {
+        await recoverGeneratedAssetIfMissing(req.params.kind, req.params.filename);
+    } catch {
+        // Fall through to static handler (404 if still absent)
+    }
+    next();
+});
 
 // Serve GLB/USDZ models and other assets with explicit AR MIME types and CDN/browser cache headers
 app.use(

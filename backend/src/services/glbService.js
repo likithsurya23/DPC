@@ -19,11 +19,16 @@ import {
 
 import { Euler, Quaternion } from "three";
 import { envConfig } from "../config/env.js";
+import { getCatalogProductById } from "../repositories/catalogRepository.js";
 import { findConfigurationRecordById } from "../repositories/configurationRepository.js";
+import { validateAndResolveConfiguration } from "../validators/configurationValidator.js";
 import {
     convertGLTFDocumentToUSDZ,
     writeUSDZFile,
 } from "./usdzService.js";
+
+const inFlightGenerations = new Map();
+const inFlightRecoveries = new Map();
 
 function buildGeneratedAssetURL(kind, filename) {
     return `${envConfig.assetsRoute}/models/generated/${kind}/${filename}`;
@@ -148,127 +153,214 @@ export async function generateGLB(product, accessories, accessoryIds = []) {
         iosURL: buildGeneratedAssetURL("usdz", `${configurationId}.usdz`),
     };
 
-    // Reuse a previously generated configuration.
-    try {
-        const existingContent = await readFile(metadataPath, "utf-8");
-        await access(outputPath);
-
-        const iosURL = await ensureUsdzExists(configurationId, outputPath);
-        const existingMetadata = JSON.parse(existingContent);
-        const merged = {
-            ...existingMetadata,
-            configurationId: existingMetadata.configurationId || configurationId,
-            productId: existingMetadata.productId || product.id,
-            productName: existingMetadata.productName || product.name,
-            accessoryIds: Array.isArray(existingMetadata.accessoryIds)
-                ? existingMetadata.accessoryIds
-                : [...accessoryIds],
-            modelURL: buildGeneratedAssetURL("glb", `${configurationId}.glb`),
-            iosURL: iosURL || existingMetadata.iosURL,
-        };
-
-        if (
-            !existingMetadata.iosURL ||
-            !existingMetadata.productId ||
-            !Array.isArray(existingMetadata.accessoryIds)
-        ) {
-            await writeFile(metadataPath, JSON.stringify(merged));
-        }
-
-        return merged;
-    } catch {
-        // Generate the GLB if it does not exist or metadata is incomplete.
+    // Deduplicate concurrent generation requests for identical configurations
+    if (inFlightGenerations.has(configurationId)) {
+        return inFlightGenerations.get(configurationId);
     }
 
-    const document = new Document();
+    const generationPromise = (async () => {
+        // Reuse a previously generated configuration.
+        try {
+            const existingContent = await readFile(metadataPath, "utf-8");
+            await access(outputPath);
 
-    const targetScene = document.createScene(
-        "Configured Printer"
-    );
+            const iosURL = await ensureUsdzExists(configurationId, outputPath);
+            const existingMetadata = JSON.parse(existingContent);
+            const merged = {
+                ...existingMetadata,
+                configurationId: existingMetadata.configurationId || configurationId,
+                productId: existingMetadata.productId || product.id,
+                productName: existingMetadata.productName || product.name,
+                accessoryIds: Array.isArray(existingMetadata.accessoryIds)
+                    ? existingMetadata.accessoryIds
+                    : [...accessoryIds],
+                modelURL: buildGeneratedAssetURL("glb", `${configurationId}.glb`),
+                iosURL: iosURL || existingMetadata.iosURL,
+            };
 
-    document.getRoot().setDefaultScene(targetScene);
+            if (
+                !existingMetadata.iosURL ||
+                !existingMetadata.productId ||
+                !Array.isArray(existingMetadata.accessoryIds)
+            ) {
+                await writeFile(metadataPath, JSON.stringify(merged));
+            }
 
-    const assembly = document.createNode("Printer Assembly");
-
-    targetScene.addChild(assembly);
-
-    applyTransform(assembly, {
-        rotation: product.rotation,
-        scale: product.scale,
-    });
-
-    for (let index = 0; index < parts.length; index++) {
-        const source = await io.readBinary(
-            sourceFiles[index]
-        );
-
-        const sourceScene =
-            source.getRoot().getDefaultScene() ||
-            source.getRoot().listScenes()[0];
-
-        if (!sourceScene) {
-            throw new Error("Source model has no scene.");
+            return merged;
+        } catch {
+            // Generate the GLB if it does not exist or metadata is incomplete.
         }
 
-        const map = mergeDocuments(document, source);
+        const document = new Document();
 
-        const importedScene = map.get(sourceScene);
-
-        const partNode = document.createNode(
-            `Part ${index + 1}`
+        const targetScene = document.createScene(
+            "Configured Printer"
         );
 
-        applyTransform(partNode, parts[index]);
+        document.getRoot().setDefaultScene(targetScene);
 
-        for (const child of importedScene.listChildren()) {
-            partNode.addChild(child);
-        }
+        const assembly = document.createNode("Printer Assembly");
 
-        assembly.addChild(partNode);
+        targetScene.addChild(assembly);
 
-        // Keep only the configured printer scene.
-        for (const scene of document.getRoot().listScenes()) {
-            if (scene !== targetScene) {
-                scene.dispose();
+        applyTransform(assembly, {
+            rotation: product.rotation,
+            scale: product.scale,
+        });
+
+        for (let index = 0; index < parts.length; index++) {
+            const source = await io.readBinary(
+                sourceFiles[index]
+            );
+
+            const sourceScene =
+                source.getRoot().getDefaultScene() ||
+                source.getRoot().listScenes()[0];
+
+            if (!sourceScene) {
+                throw new Error("Source model has no scene.");
+            }
+
+            const map = mergeDocuments(document, source);
+
+            const importedScene = map.get(sourceScene);
+
+            const partNode = document.createNode(
+                `Part ${index + 1}`
+            );
+
+            applyTransform(partNode, parts[index]);
+
+            for (const child of importedScene.listChildren()) {
+                partNode.addChild(child);
+            }
+
+            assembly.addChild(partNode);
+
+            // Keep only the configured printer scene.
+            for (const scene of document.getRoot().listScenes()) {
+                if (scene !== targetScene) {
+                    scene.dispose();
+                }
             }
         }
+
+        await document.transform(
+            unpartition(),
+            dedup(),
+            prune(),
+
+            // Center horizontally and ground the assembly.
+            center({ pivot: "below" })
+        );
+
+        const usdzBytes = convertGLTFDocumentToUSDZ(document);
+        const binary = await io.writeBinary(document);
+
+        const temporaryPath =
+            `${outputPath}.${randomUUID()}.tmp`;
+        const usdzPath = path.join(
+            generatedUsdzDirectory,
+            `${configurationId}.usdz`
+        );
+
+        try {
+            await writeFile(temporaryPath, binary);
+
+            await rename(temporaryPath, outputPath);
+
+            await writeUSDZFile(usdzPath, usdzBytes);
+
+            await writeFile(
+                metadataPath,
+                JSON.stringify(result)
+            );
+        } finally {
+            await rm(temporaryPath, { force: true });
+        }
+
+        return result;
+    })();
+
+    inFlightGenerations.set(configurationId, generationPromise);
+    try {
+        return await generationPromise;
+    } finally {
+        if (inFlightGenerations.get(configurationId) === generationPromise) {
+            inFlightGenerations.delete(configurationId);
+        }
+    }
+}
+
+/**
+ * Regenerates a missing generated GLB/USDZ file on-demand from MongoDB
+ * when an ephemeral backend filesystem (e.g. Render) restarts.
+ */
+export async function recoverGeneratedAssetIfMissing(kind, filename) {
+    if (kind !== "glb" && kind !== "usdz") return null;
+
+    const match = /^([a-f0-9]{64})\.(glb|usdz)$/i.exec(String(filename || ""));
+    if (!match || match[2].toLowerCase() !== kind) {
+        return null;
     }
 
-    await document.transform(
-        unpartition(),
-        dedup(),
-        prune(),
-
-        // Center horizontally and ground the assembly.
-        center({ pivot: "below" })
-    );
-
-    const usdzBytes = convertGLTFDocumentToUSDZ(document);
-    const binary = await io.writeBinary(document);
-
-    const temporaryPath =
-        `${outputPath}.${randomUUID()}.tmp`;
-    const usdzPath = path.join(
-        generatedUsdzDirectory,
-        `${configurationId}.usdz`
+    const configurationId = match[1].toLowerCase();
+    const targetPath = path.join(
+        kind === "glb" ? generatedDirectory : generatedUsdzDirectory,
+        `${configurationId}.${kind}`
     );
 
     try {
-        await writeFile(temporaryPath, binary);
-
-        await rename(temporaryPath, outputPath);
-
-        await writeUSDZFile(usdzPath, usdzBytes);
-
-        await writeFile(
-            metadataPath,
-            JSON.stringify(result)
-        );
-    } finally {
-        await rm(temporaryPath, { force: true });
+        await access(targetPath);
+        return targetPath;
+    } catch {
+        // File missing on disk — attempt recovery from persisted Configuration
     }
 
-    return result;
+    const lockKey = `${kind}:${configurationId}`;
+    if (inFlightRecoveries.has(lockKey)) {
+        return inFlightRecoveries.get(lockKey);
+    }
+
+    const recoveryPromise = (async () => {
+        try {
+            const record = await findConfigurationRecordById(configurationId);
+            if (!record?.productId) {
+                return null;
+            }
+
+            const { product, accessories, orderedAccessoryIds } =
+                await validateAndResolveConfiguration({
+                    productId: record.productId,
+                    accessoryIds: record.accessoryIds || [],
+                });
+
+            await generateGLB(product, accessories, orderedAccessoryIds);
+            await access(targetPath);
+            return targetPath;
+        } catch (err) {
+            const catalogFallback = await getCatalogProductById(
+                configurationId,
+                { includeInactive: true }
+            ).catch(() => null);
+            void catalogFallback;
+            console.warn("[GLB] Generated asset recovery failed:", {
+                configurationId,
+                kind,
+                message: err?.message || String(err),
+            });
+            return null;
+        }
+    })();
+
+    inFlightRecoveries.set(lockKey, recoveryPromise);
+    try {
+        return await recoveryPromise;
+    } finally {
+        if (inFlightRecoveries.get(lockKey) === recoveryPromise) {
+            inFlightRecoveries.delete(lockKey);
+        }
+    }
 }
 
 export async function getGeneratedConfiguration(id) {

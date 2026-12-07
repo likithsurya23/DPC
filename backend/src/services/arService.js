@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 import {
     generateGLB,
@@ -80,6 +80,79 @@ async function resolveSessionAssets(session) {
         activeDeviceCount,
         mobileURL: buildMobileSessionURL(session.token),
     };
+}
+
+const AR_JOB_TTL_MS = 10 * 60 * 1000;
+const arPreparationJobs = new Map();
+
+function pruneExpiredJobs() {
+    const now = Date.now();
+    for (const [jobId, job] of arPreparationJobs.entries()) {
+        if (now - job.updatedAt > AR_JOB_TTL_MS) {
+            arPreparationJobs.delete(jobId);
+        }
+    }
+}
+
+export async function startAsyncARPreparation({
+    productId,
+    accessoryIds = [],
+} = {}) {
+    pruneExpiredJobs();
+
+    const { product, accessories, orderedAccessoryIds } =
+        await validateAndResolveConfiguration({ productId, accessoryIds });
+
+    const jobId = createHash("sha256")
+        .update(JSON.stringify({ productId: product.id, orderedAccessoryIds }))
+        .digest("hex")
+        .slice(0, 32);
+
+    const existingJob = arPreparationJobs.get(jobId);
+    if (existingJob?.status === "ready" && existingJob.configuration) {
+        existingJob.updatedAt = Date.now();
+        return { status: "ready", jobId, configuration: existingJob.configuration };
+    }
+    if (existingJob?.status === "pending") {
+        existingJob.updatedAt = Date.now();
+        return { status: "pending", jobId };
+    }
+
+    const job = {
+        status: "pending",
+        configuration: null,
+        message: "",
+        updatedAt: Date.now(),
+    };
+    arPreparationJobs.set(jobId, job);
+
+    generateGLB(product, accessories, orderedAccessoryIds)
+        .then((configuration) => {
+            arPreparationJobs.set(jobId, {
+                status: "ready",
+                configuration,
+                message: "",
+                updatedAt: Date.now(),
+            });
+        })
+        .catch((error) => {
+            arPreparationJobs.set(jobId, {
+                status: "failed",
+                configuration: null,
+                message: error?.message || "Unable to prepare AR configuration.",
+                updatedAt: Date.now(),
+            });
+        });
+
+    return { status: "pending", jobId };
+}
+
+export function getARPreparationStatus(jobId) {
+    pruneExpiredJobs();
+    if (typeof jobId !== "string" || !/^[a-f0-9]{16,64}$/.test(jobId)) {
+        return null;
+    }
+    return arPreparationJobs.get(jobId) || null;
 }
 
 export async function prepareARConfiguration({

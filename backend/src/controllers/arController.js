@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import {
     prepareARConfiguration,
+    startAsyncARPreparation,
+    getARPreparationStatus,
     createARSession,
     claimARSession,
     getARConfiguration,
@@ -118,6 +120,75 @@ function sendARSessionError(res, error, token, fallbackMessage) {
     return res.status(500).json({
         success: false,
         message: fallbackMessage,
+    });
+}
+
+export async function prepareARAsync(req, res) {
+    const { productId, accessoryIds } = req.body || {};
+
+    try {
+        const result = await startAsyncARPreparation({
+            productId,
+            accessoryIds,
+        });
+
+        res.set("Cache-Control", "no-store");
+        if (result.status === "ready") {
+            return res.status(200).json({
+                success: true,
+                status: "ready",
+                jobId: result.jobId,
+                data: result.configuration,
+            });
+        }
+
+        return res.status(202).json({
+            success: true,
+            status: "pending",
+            jobId: result.jobId,
+        });
+    } catch (error) {
+        return res.status(error.status || 500).json({
+            success: false,
+            message:
+                error.status === 400
+                    ? error.message
+                    : "Unable to prepare AR configuration.",
+        });
+    }
+}
+
+export function getPrepareStatus(req, res) {
+    setNoStoreHeaders(res);
+    const { jobId } = req.params;
+    const job = getARPreparationStatus(jobId);
+
+    if (!job) {
+        return res.status(404).json({
+            success: false,
+            message: "AR preparation job not found.",
+        });
+    }
+
+    if (job.status === "failed") {
+        return res.status(500).json({
+            success: false,
+            status: "failed",
+            message: job.message || "Unable to prepare AR configuration.",
+        });
+    }
+
+    if (job.status === "ready") {
+        return res.status(200).json({
+            success: true,
+            status: "ready",
+            data: job.configuration,
+        });
+    }
+
+    return res.status(200).json({
+        success: true,
+        status: "pending",
     });
 }
 

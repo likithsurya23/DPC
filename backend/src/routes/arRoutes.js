@@ -2,6 +2,8 @@ import { Router } from "express";
 
 import {
     prepareAR,
+    prepareARAsync,
+    getPrepareStatus,
     createSession,
     claimSession,
     getAR,
@@ -10,6 +12,8 @@ import {
 const router = Router();
 
 router.post("/prepare", prepareAR);
+router.post("/prepare/async", prepareARAsync);
+router.get("/prepare/:jobId", getPrepareStatus);
 router.post("/session", createSession);
 router.post("/:configurationId/claim", claimSession);
 
